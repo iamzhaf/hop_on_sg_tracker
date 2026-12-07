@@ -1,17 +1,13 @@
-import { useState } from 'react'
 import { Outlet } from 'react-router-dom';
-import LandingPage from './components/Landingpage';
-import DashboardPage from './components/Dashboardpage';
-
-import './App.css'
-
-
+import { MotionConfig } from 'framer-motion';
+import './App.css';
 
 function App() {
-
   return (
-    <Outlet />
+    <MotionConfig reducedMotion="user">
+      <Outlet />
+    </MotionConfig>
   );
 }
 
-export default App
+export default App;

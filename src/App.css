@@ -1,46 +1,11 @@
 @import "tailwindcss";
 
 #root {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding:0;
-  text-align: center;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
-}
-.logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
-}
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
-}
-
-@keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
-  }
-}
-
-.card {
-  padding: 2em;
-}
-
-.read-the-docs {
-  color: #888;
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  text-align: left;
 }
 
 .cluster-icon {
@@ -51,7 +16,49 @@
 }
 
 .busstop-title {
-  font-size: clamp(1.25rem, 2.5vw + 0.5rem, 2.25rem);
+  font-size: clamp(1rem, 2vw + 0.5rem, 1.35rem);
 }
 
+.leaflet-tile-pane {
+  filter: saturate(0.65) brightness(1.04) contrast(0.94);
+}
 
+.gmaps-tooltip.leaflet-tooltip {
+  background: #ffffff;
+  color: #202124;
+  border: 1px solid rgba(60, 64, 67, 0.14);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(60, 64, 67, 0.18);
+  white-space: nowrap;
+}
+
+.gmaps-tooltip.leaflet-tooltip::before {
+  display: none;
+}
+
+.gmaps-bus-tooltip.leaflet-tooltip {
+  background: #1a73e8;
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(26, 115, 232, 0.35);
+  white-space: nowrap;
+}
+
+.gmaps-bus-tooltip.leaflet-tooltip::before {
+  display: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -1,25 +1,44 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Search, Navigation, Bus, Locate, ChevronRight, Loader, AlertCircle, SlidersHorizontal } from 'lucide-react';
+import { Search, Navigation, Bus, ChevronRight, Loader, AlertCircle, X, Layers, Coffee, Star } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import Papa from 'papaparse';
-import '../App.css'
+import '../App.css';
 import NearbyServices from './NearbyServices';
+import { BEUI_SPRING, BEUI_SNAPPY } from './beui/motionConfig';
+import {
+  DismissibleBanner,
+  SpringTabs,
+  StaggerContainer,
+  StaggerItem,
+  TactileButton,
+} from './beui/MotionPrimitives';
+import {
+  getFavStops,
+  getFavServices,
+  isFavStop,
+  toggleFavStop,
+  toggleFavService,
+} from '../utils/favorites';
 
-const API_URL = import.meta.env.VITE_BACKEND_API_URL;
+const DEFAULT_LOCATION = { latitude: 1.3048, longitude: 103.8318 };
 
 export default function LandingPage() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('distance');
-  const [userLocation, setUserLocation] = useState(null);
-  const [locationLoading, setLocationLoading] = useState(true);
-  const [locationError, setLocationError] = useState(null);
+  const [activeTab, setActiveTab] = useState('nearby');
+  const hasGeolocation = typeof navigator !== 'undefined' && Boolean(navigator.geolocation);
+  const [userLocation, setUserLocation] = useState(() => (hasGeolocation ? null : DEFAULT_LOCATION));
+  const [locationLoading, setLocationLoading] = useState(hasGeolocation);
+  const [locationError, setLocationError] = useState(() =>
+    hasGeolocation ? null : 'Using default location (Orchard Road).'
+  );
   const [busStopsData, setBusStopsData] = useState([]);
-  const [busStops, setBusStops] = useState([]);
-  const [filteredStops, setFilteredStops] = useState([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [dataError, setDataError] = useState(null);
-  const [showNearbyServices, setShowNearbyServices] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
+  const [favStops, setFavStops] = useState(() => getFavStops());
+  const [favServices, setFavServices] = useState(() => getFavServices());
   const [showSupportBanner, setShowSupportBanner] = useState(() => {
     return localStorage.getItem('hideSupportBanner') !== 'true';
   });
@@ -30,100 +49,93 @@ export default function LandingPage() {
     localStorage.setItem('hideSupportBanner', 'true');
   };
 
+  const handleToggleFavStop = (e, stop) => {
+    e.stopPropagation();
+    setFavStops(toggleFavStop(stop));
+  };
+
+  const handleRemoveFavService = (e, entry) => {
+    e.stopPropagation();
+    setFavServices(toggleFavService(entry));
+  };
+
   const csvUrl = `${import.meta.env.BASE_URL}data/busstops.csv`;
 
-  /**
-   * Clean bus stop description for URL
-   */
-const cleanBusDescription = (description) => {
-  return (description ?? '')
-    .replace(/\s*\/\s*/g, '-')          // handles "A/B" and "A / B"
-    .replace(/[^a-zA-Z0-9\s-]/g, '')    // keep letters, numbers, spaces, hyphen
-    .trim()
-    .replace(/\s+/g, '-')              // spaces -> hyphen
-    .replace(/-+/g, '-')               // collapse multiple hyphens
-    .toLowerCase();
-};
+  const cleanBusDescription = (description) => {
+    return (description ?? '')
+      .replace(/\s*\/\s*/g, '-')
+      .replace(/[^a-zA-Z0-9\s-]/g, '')
+      .trim()
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .toLowerCase();
+  };
 
-  /**
-   * Haversine formula to calculate distance between two GPS coordinates
-   */
   const haversine = (lat1, lon1, lat2, lon2) => {
     const R = 6371;
     const toRadians = (degrees) => degrees * (Math.PI / 180);
-    
-    const lat1_rad = toRadians(lat1);
-    const lon1_rad = toRadians(lon1);
-    const lat2_rad = toRadians(lat2);
-    const lon2_rad = toRadians(lon2);
-    
-    const dlat = lat2_rad - lat1_rad;
-    const dlon = lon2_rad - lon1_rad;
-    
-    const a = Math.sin(dlat/2) ** 2 + 
-              Math.cos(lat1_rad) * Math.cos(lat2_rad) * Math.sin(dlon/2) ** 2;
+    const dlat = toRadians(lat2 - lat1);
+    const dlon = toRadians(lon2 - lon1);
+    const a =
+      Math.sin(dlat / 2) ** 2 +
+      Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dlon / 2) ** 2;
     const c = 2 * Math.asin(Math.sqrt(a));
-    
-    let distance = R * c;
-    
-    if (distance < 1) {
-      distance = distance * 1000;
-      return { value: distance, unit: 'm' };
+    const km = R * c;
+
+    if (km < 1) {
+      return { value: km * 1000, unit: 'm' };
     }
-    
-    return { value: distance, unit: 'km' };
+    return { value: km, unit: 'km' };
   };
 
-  /**
-   * Format distance for display
-   */
   const formatDistance = (distanceObj) => {
-    if (!distanceObj) return 'N/A';
-    
-    if (distanceObj.unit === 'm') {
-      return `${Math.round(distanceObj.value)}m`;
-    } else {
-      return `${distanceObj.value.toFixed(1)}km`;
-    }
+    if (!distanceObj) return '—';
+    if (distanceObj.unit === 'm') return `${Math.round(distanceObj.value)}m`;
+    return `${distanceObj.value.toFixed(1)}km`;
   };
 
-  /**
-   * Load bus stops data from CSV file
-   */
-  const loadBusStopsFromCSV = () => {
+  const handleRetryLoad = () => {
     setDataLoading(true);
     setDataError(null);
+    setReloadCount((c) => c + 1);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
 
     fetch(csvUrl)
-      .then(response => {
+      .then((response) => {
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
         return response.text();
       })
-      .then(csvText => {
+      .then((csvText) => {
+        if (cancelled) return;
         Papa.parse(csvText, {
           header: true,
           skipEmptyLines: true,
           dynamicTyping: false,
           complete: (results) => {
-            const stops = results.data.map(row => {
-              return {
+            if (cancelled) return;
+            const stops = results.data
+              .map((row) => ({
                 code: row.BusStopCode || row.busStopCode,
                 name: row.Description || row.description,
                 road: row.RoadName || row.roadName,
                 latitude: parseFloat(row.Latitude || row.latitude),
-                longitude: parseFloat(row.Longitude || row.longitude)
-              };
-            }).filter(stop => {
-              return stop.code && 
-                     stop.name && 
-                     !isNaN(stop.latitude) && 
-                     !isNaN(stop.longitude);
-            });
+                longitude: parseFloat(row.Longitude || row.longitude),
+              }))
+              .filter(
+                (stop) =>
+                  stop.code &&
+                  stop.name &&
+                  !isNaN(stop.latitude) &&
+                  !isNaN(stop.longitude)
+              );
 
             if (stops.length === 0) {
-              setDataError('No valid bus stops found in CSV.');
+              setDataError('No valid bus stops found.');
               setDataLoading(false);
               return;
             }
@@ -132,461 +144,675 @@ const cleanBusDescription = (description) => {
             setDataLoading(false);
           },
           error: (error) => {
-            setDataError(`CSV parsing error: ${error.message}`);
+            if (cancelled) return;
+            setDataError(`Unable to read bus stop data: ${error.message}`);
             setDataLoading(false);
-          }
+          },
         });
       })
-      .catch(error => {
+      .catch((error) => {
+        if (cancelled) return;
         setDataError(`Failed to load bus stops: ${error.message}`);
         setDataLoading(false);
       });
-  };
 
-  /**
-   * Calculate distances when user location and bus stops data are ready
-   */
+    return () => {
+      cancelled = true;
+    };
+  }, [csvUrl, reloadCount]);
+
   useEffect(() => {
-    if (!userLocation || busStopsData.length === 0) return;
+    if (!hasGeolocation) return;
 
-    const stopsWithDistance = busStopsData.map(stop => {
-      const distance = haversine(
-        userLocation.latitude, 
-        userLocation.longitude, 
-        stop.latitude, 
-        stop.longitude
-      );
-      
-      return {
-        ...stop,
-        distance: distance,
-        distanceValue: distance.unit === 'km' ? distance.value : distance.value / 1000,
-        estimated_walking_time: distance.unit === 'km' ? ((distance.value / 3.89) * 60 ) + 2 : ((distance.value / 1000 / 3.89) * 60 ) + 2
-      };
-    });
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setUserLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+        setLocationLoading(false);
+      },
+      () => {
+        setLocationError('Location unavailable — showing stops near Orchard Road.');
+        setUserLocation(DEFAULT_LOCATION);
+        setLocationLoading(false);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      }
+    );
+  }, [hasGeolocation]);
 
-    const sorted = stopsWithDistance.sort((a, b) => a.distanceValue - b.distanceValue);
-    
-    setBusStops(sorted);
-    setFilteredStops(sorted);
+  const busStops = useMemo(() => {
+    if (!userLocation || busStopsData.length === 0) return [];
+    return busStopsData
+      .map((stop) => {
+        const distance = haversine(
+          userLocation.latitude,
+          userLocation.longitude,
+          stop.latitude,
+          stop.longitude
+        );
+        const distanceValue = distance.unit === 'km' ? distance.value : distance.value / 1000;
+        const estimated_walking_time = (distanceValue / 3.89) * 60 + 2;
+        return {
+          ...stop,
+          distance,
+          distanceValue,
+          estimated_walking_time,
+        };
+      })
+      .sort((a, b) => a.distanceValue - b.distanceValue);
   }, [userLocation, busStopsData]);
 
-  /**
-   * Load CSV data on mount
-   */
-  useEffect(() => {
-    loadBusStopsFromCSV();
-  }, []);
+  const busStopsByCode = useMemo(() => {
+    const map = new Map();
+    busStops.forEach((s) => map.set(String(s.code), s));
+    return map;
+  }, [busStops]);
 
-  /**
-   * Get user's location
-   */
-  useEffect(() => {
-    if (navigator.geolocation) {
-      setLocationLoading(true);
-      
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          setUserLocation({
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude
-          });
-          setLocationLoading(false);
-        },
-        (error) => {
-          setLocationError('Unable to get your location. Using default location (Orchard Road).');
-          
-          setUserLocation({
-            latitude: 1.3048,
-            longitude: 103.8318
-          });
-          
-          setLocationLoading(false);
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 0
-        }
-      );
-    } else {
-      setLocationError('Geolocation not supported.');
-      
-      setUserLocation({
-        latitude: 1.3048,
-        longitude: 103.8318
+  const enrichedFavStops = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return favStops
+      .map((saved) => busStopsByCode.get(String(saved.code)) || saved)
+      .filter((stop) => {
+        if (!query) return true;
+        return (
+          (stop.name || '').toLowerCase().includes(query) ||
+          String(stop.code).toLowerCase().includes(query) ||
+          (stop.road || '').toLowerCase().includes(query)
+        );
       });
-      
-      setLocationLoading(false);
-    }
-  }, []);
+  }, [favStops, busStopsByCode, searchQuery]);
 
-  /**
-   * Filter and search bus stops
-   */
-  useEffect(() => {
-    if (busStops.length === 0) return;
+  const filteredFavServices = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return favServices;
+    return favServices.filter(
+      (svc) =>
+        String(svc.serviceNo).toLowerCase().includes(query) ||
+        (svc.busStopName || '').toLowerCase().includes(query) ||
+        String(svc.busStopCode).toLowerCase().includes(query) ||
+        (svc.destination || '').toLowerCase().includes(query)
+    );
+  }, [favServices, searchQuery]);
 
-    let filtered = busStops;
+  const hasStopsWithin500m = useMemo(
+    () => busStops.some((stop) => stop.distanceValue <= 0.5),
+    [busStops]
+  );
 
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(stop => 
-        stop.name.toLowerCase().includes(query) ||
-        stop.code.toLowerCase().includes(query) ||
-        stop.road.toLowerCase().includes(query)
+  const filteredStops = useMemo(() => {
+    if (busStops.length === 0) return [];
+    const query = searchQuery.trim().toLowerCase();
+
+    if (query) {
+      const matched = busStops.filter(
+        (stop) =>
+          stop.name.toLowerCase().includes(query) ||
+          stop.code.toLowerCase().includes(query) ||
+          (stop.road && stop.road.toLowerCase().includes(query))
       );
+      if (activeTab === 'az') {
+        return [...matched].sort((a, b) => a.name.localeCompare(b.name));
+      }
+      return matched;
     }
 
-    if (sortBy === 'distance') {
-      filtered = [...filtered].sort((a, b) => a.distanceValue - b.distanceValue);
-      filtered = [...filtered].filter(stop => stop.distanceValue <= 0.5);
-    } else if (sortBy === 'name') {
-      filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
+    if (activeTab === 'nearby') {
+      const within500m = busStops.filter((stop) => stop.distanceValue <= 0.5);
+      return within500m.length > 0 ? within500m : busStops.slice(0, 10);
     }
 
-    setFilteredStops(filtered);
-  }, [searchQuery, busStops, sortBy]);
+    return [...busStops].sort((a, b) => a.name.localeCompare(b.name));
+  }, [searchQuery, busStops, activeTab]);
 
-  const getDistanceColor = (distanceObj) => {
-    if (!distanceObj) return 'text-gray-500 bg-gray-50';
-    
-    const kmValue = distanceObj.unit === 'km' ? distanceObj.value : distanceObj.value / 1000;
-    
-    if (kmValue < 0.5) return 'text-emerald-600 bg-emerald-50';
-    if (kmValue < 1.0) return 'text-amber-600 bg-amber-50';
-    return 'text-gray-600 bg-gray-50';
-  };
+  const nearbyStopsForServices = useMemo(() => {
+    const within500m = busStops.filter((stop) => stop.distanceValue <= 0.5);
+    return within500m.length > 0 ? within500m : busStops.slice(0, 10);
+  }, [busStops]);
 
-  /**
-   * Handle bus stop click - navigate to dashboard
-   */
   const handleBusStopClick = (stop) => {
     const cleanDescription = cleanBusDescription(stop.name);
     navigate(`/dashboards/${stop.code}/${cleanDescription}/${stop.latitude}/${stop.longitude}`);
   };
 
-  // Error state
+  const handleFavServiceClick = (svc) => {
+    const desc = svc.description || cleanBusDescription(svc.busStopName);
+    navigate(`/dashboards/${svc.busStopCode}/${desc}/${svc.lat}/${svc.long}`);
+  };
+
+  const totalSavedCount = favStops.length + favServices.length;
+
+  const tabs = useMemo(
+    () => [
+      { id: 'nearby', label: 'Nearby' },
+      {
+        id: 'saved',
+        label: totalSavedCount > 0 ? `Saved (${totalSavedCount})` : 'Saved',
+        icon: (
+          <Star
+            className={`w-3.5 h-3.5 ${
+              totalSavedCount > 0 ? 'fill-amber-400 text-amber-500' : ''
+            }`}
+          />
+        ),
+      },
+      { id: 'az', label: 'A–Z' },
+      { id: 'services', label: 'Services', icon: <Layers className="w-3.5 h-3.5" /> },
+    ],
+    [totalSavedCount]
+  );
+
   if (dataError) {
     return (
-      <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 via-white to-slate-50 flex items-center justify-center p-2">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 text-center max-w-md w-full">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4">
-            <AlertCircle className="w-7 h-7 sm:w-8 sm:h-8 text-red-500" />
+      <div className="min-h-screen w-full bg-slate-50 flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={BEUI_SPRING}
+          className="bg-white rounded-2xl border border-slate-200 p-6 text-center max-w-sm w-full"
+        >
+          <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-3">
+            <AlertCircle className="w-6 h-6 text-red-500" />
           </div>
-          <h2 className="text-lg sm:text-xl font-semibold text-slate-900 mb-2">Unable to Load Data</h2>
-          <p className="text-slate-600 text-sm mb-6">{dataError}</p>
-          <button
-            onClick={loadBusStopsFromCSV}
-            className="w-full px-6 py-3 bg-slate-900 text-white rounded-xl font-medium hover:bg-slate-800 transition-colors"
+          <h2 className="text-base font-semibold text-slate-900 mb-1">Unable to load stops</h2>
+          <p className="text-slate-500 text-sm mb-5">{dataError}</p>
+          <TactileButton
+            onClick={handleRetryLoad}
+            className="w-full px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-medium hover:bg-slate-800 transition-colors cursor-pointer"
           >
             Try Again
-          </button>
-        </div>
+          </TactileButton>
+        </motion.div>
       </div>
     );
   }
 
-  // Loading state
   if (locationLoading || dataLoading) {
     return (
-      <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 via-white to-slate-50 flex items-center justify-center p-2">
-        <div className="text-center">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Loader className="w-7 h-7 sm:w-8 sm:h-8 text-slate-600 animate-spin" />
-          </div>
-          <p className="text-base sm:text-lg font-medium text-slate-900 mb-1">
-            {dataLoading ? 'Loading bus stops' : 'Finding your location'}
+      <div className="min-h-screen w-full bg-slate-50 flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={BEUI_SPRING}
+          className="text-center"
+        >
+          <Loader className="w-6 h-6 text-slate-500 animate-spin mx-auto mb-3" />
+          <p className="text-sm font-medium text-slate-800">
+            {dataLoading ? 'Loading bus stops…' : 'Finding nearby stops…'}
           </p>
-          <p className="text-sm text-slate-500">Please wait a moment</p>
-        </div>
+        </motion.div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 via-white to-slate-50">
-      <div className="w-full px-1 sm:px-2 md:px-4 lg:max-w-4xl lg:mx-auto py-4 sm:py-6 md:py-12">
-        
-        {/* Support the Developer Banner */}
-        {showSupportBanner && (
-          <div className="mb-8 bg-gradient-to-r from-amber-500/[0.06] via-orange-500/[0.03] to-yellow-500/[0.06] hover:from-amber-500/[0.09] hover:via-orange-500/[0.06] hover:to-yellow-500/[0.09] backdrop-blur-md border border-amber-500/20 hover:border-amber-500/35 rounded-3xl p-5 flex flex-col md:flex-row items-center justify-between gap-5 shadow-[0_4px_25px_-5px_rgba(245,158,11,0.08)] hover:shadow-[0_10px_35px_-5px_rgba(245,158,11,0.15)] transition-all duration-300 relative overflow-hidden group">
-            {/* Ambient decorative glowing backdrops */}
-            <div className="absolute -left-16 -top-16 w-36 h-36 bg-amber-400/10 rounded-full blur-2xl pointer-events-none group-hover:bg-amber-400/15 transition-all duration-500"></div>
-            <div className="absolute -right-16 -bottom-16 w-36 h-36 bg-orange-400/10 rounded-full blur-2xl pointer-events-none group-hover:bg-orange-400/15 transition-all duration-500"></div>
-            
-            {/* Left Content Area */}
-            <div className="flex flex-col sm:flex-row items-center gap-4 flex-1 min-w-0 z-10 w-full md:w-auto text-center sm:text-left">
-              {/* Animated Icon Ring */}
-              <div className="relative flex-shrink-0 flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-400 to-orange-500 shadow-md shadow-orange-500/20 transform group-hover:rotate-3 group-hover:scale-105 transition-all duration-300">
-                <span className="absolute inset-0 rounded-2xl bg-gradient-to-tr from-amber-400 to-orange-500 animate-ping opacity-25"></span>
-                <span className="text-2xl z-10 leading-none">☕</span>
-              </div>
-              
-              <div className="min-w-0">
-                <div className="flex items-center justify-center sm:justify-start gap-2 mb-1 flex-wrap">
-                  <h4 className="font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-900 via-amber-800 to-orange-950 text-base sm:text-lg leading-tight">
-                    Keep Hop-on SG Free & Ad-Free
-                  </h4>
-                  <span className="px-2 py-0.5 bg-amber-500/10 border border-amber-500/20 text-amber-800 text-[10px] sm:text-xs font-bold rounded-full uppercase tracking-wider">
-                    Developer Support
-                  </span>
-                </div>
-                <p className="text-slate-600 font-medium text-xs sm:text-sm leading-relaxed max-w-xl">
-                  If this tracker helps you catch your bus on time, consider buying a coffee! Every cup keeps servers running and supports independent work.
-                </p>
-              </div>
-            </div>
-            
-            {/* Right Interactive Button Area */}
-            <div className="flex items-center gap-3 z-10 w-full md:w-auto justify-between md:justify-end flex-shrink-0 border-t md:border-t-0 pt-4 md:pt-0 border-amber-500/10">
-              <a
-                href="https://buymeacoffee.com/mzhafran"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="relative group overflow-hidden px-6 py-3 bg-gradient-to-r from-[#FFDD00] via-[#FFEA33] to-[#FFDD00] bg-[length:200%_auto] hover:bg-right text-slate-900 font-extrabold rounded-2xl shadow-md hover:shadow-xl hover:shadow-yellow-500/20 transition-all duration-500 transform hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2.5 border border-yellow-400/50 w-full sm:w-auto"
-              >
-                <span className="text-xl transform group-hover:scale-110 group-hover:rotate-12 transition-all duration-300">☕</span>
-                <span className="text-xs sm:text-sm font-extrabold tracking-wider uppercase">Buy me a coffee</span>
-              </a>
-              
-              <button
-                onClick={handleDismissSupport}
-                className="p-2 hover:bg-amber-500/10 rounded-xl text-amber-900/60 hover:text-amber-900 transition-colors border border-transparent hover:border-amber-500/10 self-center"
-                aria-label="Dismiss support banner"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Hero Header */}
-        <div className="text-center mb-8 sm:mb-12">
-          <div className="inline-flex items-center gap-2 sm:gap-3 bg-white rounded-full px-4 sm:px-5 py-2 sm:py-2.5 mb-4 sm:mb-6 shadow-sm border border-slate-200">
-            <div className="bg-emerald-500 rounded-full p-1 sm:p-1.5">
-              <Bus className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />
-            </div>
-            <span className="font-semibold text-slate-900 text-xs sm:text-sm">Hop-on SG</span>
-            <img src="/singapore.png" alt="SG" className="h-4 sm:h-5 w-auto" />
-          </div>
-          
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-slate-900 mb-2 sm:mb-3 tracking-tight">
-            Find Your Stop
-          </h1>
-          <p className="text-slate-600 text-base sm:text-lg max-w-2xl mx-auto px-2">
-            Real-time bus arrivals at your fingertips
-          </p>
-
-          {locationError && (
-            <div className="mt-4 sm:mt-6 bg-amber-50 border border-amber-200 rounded-xl px-3 sm:px-4 py-2 sm:py-3 inline-block max-w-md mx-1">
-              <p className="text-xs sm:text-sm text-amber-800">{locationError}</p>
-            </div>
-          )}
-
-          {/* Stats */}
-          <div className="flex items-center justify-center gap-3 sm:gap-4 mt-6 sm:mt-8">
-            <div className="bg-white rounded-xl px-4 sm:px-6 py-3 sm:py-4 shadow-sm border border-slate-200">
-              <div className="text-xl sm:text-2xl font-bold text-slate-900">{busStops.length}</div>
-              <div className="text-xs text-slate-500 font-medium">Bus Stops</div>
-            </div>
-            <div className="bg-white rounded-xl px-4 sm:px-6 py-3 sm:py-4 shadow-sm border border-slate-200">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-emerald-500 rounded-full animate-pulse"></div>
-                <div className="text-xl sm:text-2xl font-bold text-slate-900">Live</div>
-              </div>
-              <div className="text-xs text-slate-500 font-medium">Real-Time Data</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Search and Filter */}
-        <div className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 md:p-6 mb-4 sm:mb-6">
-          {/* Search Bar */}
-          <div className="relative mb-3 sm:mb-4">
-            <Search className="absolute left-3 sm:left-4 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4 sm:w-5 sm:h-5" />
-            <input
-              type="text"
-              placeholder="Search by name, code, or road..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 sm:pl-12 pr-10 sm:pr-12 py-3 sm:py-3.5 bg-slate-50 border border-slate-200 rounded-lg sm:rounded-xl focus:outline-none focus:border-slate-400 focus:bg-white transition-all text-sm sm:text-base text-slate-900 placeholder-slate-400"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 sm:right-4 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            )}
-          </div>
-
-          {/* Filter Buttons */}
-          <div className="flex items-center justify-between flex-wrap gap-2 sm:gap-3">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <button
-                onClick={() => setSortBy('distance')}
-                className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg font-medium text-xs sm:text-sm transition-all ${
-                  sortBy === 'distance'
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <Navigation className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>Nearest</span>
-                </div>
-              </button>
-              <button
-                onClick={() => setSortBy('name')}
-                className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg font-medium text-xs sm:text-sm transition-all ${
-                  sortBy === 'name'
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>Name</span>
-                </div>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-600">
-              <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></div>
-              <span className="font-medium">{filteredStops.length} stops</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Nearby Services Toggle */}
-        <div className="flex justify-center mb-4 sm:mb-6">
-          <button
-            onClick={() => setShowNearbyServices(prev => !prev)}
-            className="px-4 sm:px-5 py-2 sm:py-2.5 bg-white rounded-lg sm:rounded-xl shadow-sm border border-slate-900 text-xs 
-                            sm:text-sm font-medium text-slate-700 
-                            hover:bg-slate-50 transition-all"
-          >
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span>{showNearbyServices ? 'Hide' : 'View'} nearby services</span>
-            </div>
-          </button>
-        </div>
-
-        {showNearbyServices && (
-          <div className="mb-4 sm:mb-6">
-            <NearbyServices userLocation={userLocation} busStops={filteredStops} />
-          </div>
-        )}
-
-        {/* Bus Stops List */}
-        <div className="space-y-2 sm:space-y-3">
-          {filteredStops.length === 0 ? (
-            <div className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 p-8 sm:p-12 text-center">
-              <div className="bg-slate-100 w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Search className="w-7 h-7 sm:w-8 sm:h-8 text-slate-400" />
-              </div>
-              <h3 className="text-base sm:text-lg font-semibold text-slate-900 mb-2">No bus stops found</h3>
-              <p className="text-slate-600 text-sm mb-4">Try adjusting your search or filters</p>
-              <button
-                onClick={() => setSearchQuery('')}
-                className="px-5 sm:px-6 py-2 sm:py-2.5 bg-slate-900 text-white rounded-lg sm:rounded-xl font-medium hover:bg-slate-800 transition-colors text-sm"
-              >
-                Clear Search
-              </button>
-            </div>
-          ) : (
-            filteredStops.slice(0, 20).map((stop) => (
-              <div
-                key={stop.code}
-                onClick={() => handleBusStopClick(stop)}
-                className="bg-white rounded-lg sm:rounded-xl shadow-sm border border-slate-200 hover:shadow-md hover:border-slate-300 transition-all duration-200 cursor-pointer group active:scale-[0.99]"
-              >
-                <div className="p-3 sm:p-4 md:p-5">
-                  <div className="flex items-start justify-between gap-3 sm:gap-4">
-                    <div className="flex-1 min-w-0">
-                      {/* Badges */}
-                      <div className="flex items-center gap-1.5 sm:gap-2 mb-2 sm:mb-3 flex-wrap">
-                        <div className="bg-slate-900 text-white px-2 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-xs sm:text-sm font-semibold">
-                          {stop.code}
-                        </div>
-                        <div className={`px-2 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-xs font-semibold ${getDistanceColor(stop.distance)}`}>
-                          <div className="flex items-center gap-1">
-                            <Navigation className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                            {formatDistance(stop.distance)}
-                          </div>
-                        </div>
-                        <div className="bg-slate-50 text-slate-600 px-2 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-xs font-medium">
-                          ~{Math.ceil(stop.estimated_walking_time)} min walk
-                        </div>
-                      </div>
-                      
-                      {/* Stop Name */}
-                      <h3 className="text-base sm:text-lg font-semibold text-slate-900 mb-1 sm:mb-1.5 leading-snug">
-                        {stop.name}
-                      </h3>
-                      
-                      {/* Road Name */}
-                      <p className="text-xs sm:text-sm text-slate-500 flex items-center gap-1 sm:gap-1.5">
-                        <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400" />
-                        {stop.road}
-                      </p>
-                    </div>
-
-                    {/* Arrow Icon */}
-                    <div className="flex-shrink-0">
-                      <div className="bg-slate-50 group-hover:bg-slate-900 w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-colors">
-                        <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-white transition-colors" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-        
-        {/* Footer */}
-        <div className="mt-8 sm:mt-12 space-y-3 sm:space-y-4">
-          {userLocation && (
-            <div className="bg-white rounded-lg sm:rounded-xl border border-slate-200 p-3 sm:p-4 text-center">
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2 text-slate-600 flex-wrap text-xs sm:text-sm">
-                <Locate className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500" />
-                <span>
-                  Location: {userLocation.latitude.toFixed(4)}°, {userLocation.longitude.toFixed(4)}°
-                </span>
-              </div>
-            </div>
-          )}
-
-          <div className="text-center space-y-2 sm:space-y-3 pb-6 sm:pb-8">
-            <p className="text-slate-600 text-xs sm:text-sm">
-              Powered by LTA DataMall
-            </p>
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2 }}
+      className="min-h-screen w-full bg-slate-50 text-slate-900"
+    >
+      <div className="max-w-xl mx-auto px-4 py-5 sm:py-8">
+        {/* Top Support Bar with beUI spring collapse */}
+        <DismissibleBanner show={showSupportBanner} className="mb-4">
+          <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
             <a
               href="https://buymeacoffee.com/mzhafran"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-block hover:opacity-80 transition-opacity"
+              className="flex items-center gap-2.5 min-w-0 flex-1 group"
             >
-              <img
-                src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png"
-                alt="Buy Me A Coffee"
-                className="h-8 sm:h-10 mx-auto"
-              />
+              <motion.div
+                whileHover={{ rotate: -8, scale: 1.08 }}
+                transition={BEUI_SNAPPY}
+                className="w-7 h-7 rounded-lg bg-[#FFDD00] flex items-center justify-center flex-shrink-0"
+              >
+                <Coffee className="w-3.5 h-3.5 text-slate-900" />
+              </motion.div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-900 truncate">
+                  Keep Hop-on SG free & ad-free
+                </p>
+                <p className="text-[11px] text-amber-900/70 truncate">
+                  Buy me a coffee
+                </p>
+              </div>
             </a>
-            <p className="text-slate-400 text-xs">
-              © 2025 Hop-On SG. All rights reserved.
-            </p>
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              <motion.a
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.94 }}
+                transition={BEUI_SNAPPY}
+                href="https://buymeacoffee.com/mzhafran"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1.5 bg-[#FFDD00] hover:bg-[#f5d400] text-slate-900 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
+              >
+                Support
+              </motion.a>
+              <TactileButton
+                onClick={handleDismissSupport}
+                className="p-1 text-amber-900/50 hover:text-amber-900 hover:bg-amber-200/50 rounded-lg transition-colors cursor-pointer"
+                aria-label="Dismiss support message"
+              >
+                <X className="w-3.5 h-3.5" />
+              </TactileButton>
+            </div>
+          </div>
+        </DismissibleBanner>
+
+        {/* Compact Top Bar */}
+        <motion.header
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={BEUI_SPRING}
+          className="flex items-center justify-between mb-5"
+        >
+          <div className="flex items-center gap-2.5">
+            <motion.div
+              whileHover={{ rotate: -6, scale: 1.08 }}
+              whileTap={{ scale: 0.92 }}
+              transition={BEUI_SNAPPY}
+              className="w-8 h-8 rounded-xl bg-slate-900 flex items-center justify-center"
+            >
+              <Bus className="w-4 h-4 text-white" />
+            </motion.div>
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-slate-900 text-base tracking-tight">Hop-on SG</span>
+              <img src="/singapore.png" alt="SG" className="h-4 w-auto" />
+            </div>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-full">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+            </span>
+            <span>Live</span>
+          </div>
+        </motion.header>
+
+        {/* Subtle Location Fallback Notice */}
+        <AnimatePresence>
+          {locationError && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={BEUI_SPRING}
+              className="mb-4 px-3.5 py-2.5 bg-amber-50 border border-amber-200/80 rounded-xl text-xs text-amber-800 flex items-center gap-2"
+            >
+              <Navigation className="w-3.5 h-3.5 flex-shrink-0 text-amber-600" />
+              <span>{locationError}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Sticky Search & beUI SpringTabs */}
+        <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-sm pt-1 pb-3">
+          <div className="relative mb-2.5">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+            <input
+              type="text"
+              placeholder={
+                activeTab === 'saved'
+                  ? 'Filter saved stops or services…'
+                  : 'Search stop name, code, or road…'
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-10 py-3 bg-white border border-slate-200 rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.03)] focus:outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5 transition-all text-sm text-slate-900 placeholder-slate-400"
+            />
+            <AnimatePresence>
+              {searchQuery && (
+                <motion.button
+                  initial={{ opacity: 0, scale: 0.7 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.7 }}
+                  transition={BEUI_SNAPPY}
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-4 h-4" />
+                </motion.button>
+              )}
+            </AnimatePresence>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="overflow-x-auto no-scrollbar">
+              <SpringTabs
+                tabs={tabs}
+                activeId={activeTab}
+                onChange={setActiveTab}
+                layoutId="landing-filter-pill"
+              />
+            </div>
+
+            <span className="text-xs text-slate-500 font-medium tabular-nums">
+              {activeTab === 'services'
+                ? hasStopsWithin500m
+                  ? 'Within 500m'
+                  : 'Nearest stops'
+                : activeTab === 'saved'
+                ? `${enrichedFavStops.length} ${enrichedFavStops.length === 1 ? 'stop' : 'stops'} · ${filteredFavServices.length} ${filteredFavServices.length === 1 ? 'bus' : 'buses'}`
+                : searchQuery.trim()
+                ? `${filteredStops.length} ${filteredStops.length === 1 ? 'result' : 'results'}`
+                : activeTab === 'nearby'
+                ? hasStopsWithin500m
+                  ? `${filteredStops.length} within 500m`
+                  : `Nearest ${filteredStops.length} (>500m)`
+                : `${busStops.length.toLocaleString()} stops`}
+            </span>
           </div>
         </div>
+
+        {/* Main Content with smooth tab transition */}
+        <AnimatePresence mode="wait">
+          {activeTab === 'services' ? (
+            <motion.div
+              key="services-view"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={BEUI_SPRING}
+            >
+              <NearbyServices userLocation={userLocation} busStops={nearbyStopsForServices} />
+            </motion.div>
+          ) : activeTab === 'saved' ? (
+            <motion.div
+              key="saved-view"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={BEUI_SPRING}
+              className="space-y-4"
+            >
+              {enrichedFavStops.length === 0 && filteredFavServices.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+                  <div className="w-11 h-11 rounded-full bg-amber-50 border border-amber-200/70 flex items-center justify-center mx-auto mb-3">
+                    <Star className="w-5 h-5 text-amber-500" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-slate-900 mb-1">
+                    {searchQuery.trim() ? 'No matching favorites' : 'No saved stops or buses yet'}
+                  </h3>
+                  <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                    {searchQuery.trim()
+                      ? 'Try a different search term.'
+                      : 'Tap the star on any bus stop or bus service to keep your daily commute one tap away.'}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Favorite Services */}
+                  {filteredFavServices.length > 0 && (
+                    <div>
+                      <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-1 mb-2">
+                        Favorite Services
+                      </h2>
+                      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_1px_3px_rgba(0,0,0,0.02)] overflow-hidden">
+                        <StaggerContainer className="divide-y divide-slate-100">
+                          {filteredFavServices.map((svc) => (
+                            <StaggerItem key={`${svc.busStopCode}-${svc.serviceNo}`}>
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => handleFavServiceClick(svc)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleFavServiceClick(svc);
+                                  }
+                                }}
+                                className="w-full text-left px-4 py-3.5 hover:bg-slate-50 active:bg-slate-100/70 transition-colors flex items-center justify-between gap-3 group cursor-pointer"
+                              >
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  <div className="bg-slate-900 text-white min-w-[3rem] h-9 px-2 rounded-lg flex items-center justify-center flex-shrink-0">
+                                    <span className="text-sm font-bold tabular-nums">
+                                      {svc.serviceNo}
+                                    </span>
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-sm font-semibold text-slate-900 truncate leading-snug">
+                                      {svc.destination ? `To ${svc.destination}` : svc.busStopName}
+                                    </div>
+                                    <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 truncate">
+                                      <span className="truncate">{svc.busStopName}</span>
+                                      <span className="text-slate-300">·</span>
+                                      <span className="font-mono text-slate-600 tabular-nums flex-shrink-0">
+                                        {svc.busStopCode}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 flex-shrink-0">
+                                  <motion.button
+                                    type="button"
+                                    whileTap={{ scale: 0.82 }}
+                                    transition={BEUI_SNAPPY}
+                                    onClick={(e) => handleRemoveFavService(e, svc)}
+                                    className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 cursor-pointer"
+                                    aria-label={`Remove bus ${svc.serviceNo} from favorites`}
+                                    title="Remove from favorites"
+                                  >
+                                    <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
+                                  </motion.button>
+                                  <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all" />
+                                </div>
+                              </div>
+                            </StaggerItem>
+                          ))}
+                        </StaggerContainer>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Favorite Bus Stops */}
+                  {enrichedFavStops.length > 0 && (
+                    <div>
+                      <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-1 mb-2">
+                        Favorite Bus Stops
+                      </h2>
+                      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_1px_3px_rgba(0,0,0,0.02)] overflow-hidden">
+                        <StaggerContainer className="divide-y divide-slate-100">
+                          {enrichedFavStops.map((stop) => {
+                            const isClose = stop.distanceValue != null && stop.distanceValue < 0.5;
+                            return (
+                              <StaggerItem key={stop.code}>
+                                <div
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => handleBusStopClick(stop)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      handleBusStopClick(stop);
+                                    }
+                                  }}
+                                  className="w-full text-left px-4 py-3.5 hover:bg-slate-50 active:bg-slate-100/70 transition-colors flex items-center justify-between gap-3 group cursor-pointer"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[15px] font-semibold text-slate-900 truncate leading-snug">
+                                      {stop.name}
+                                    </div>
+                                    <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 truncate">
+                                      <span className="font-mono font-medium text-slate-600 tabular-nums">
+                                        {stop.code}
+                                      </span>
+                                      {stop.road && (
+                                        <>
+                                          <span className="text-slate-300">·</span>
+                                          <span className="truncate">{stop.road}</span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-2 flex-shrink-0">
+                                    {stop.distance && (
+                                      <div className="text-right tabular-nums">
+                                        <div
+                                          className={`text-xs font-semibold ${
+                                            isClose ? 'text-emerald-600' : 'text-slate-700'
+                                          }`}
+                                        >
+                                          {formatDistance(stop.distance)}
+                                        </div>
+                                        <div className="text-[11px] text-slate-400">
+                                          {Math.ceil(stop.estimated_walking_time)} min
+                                        </div>
+                                      </div>
+                                    )}
+                                    <motion.button
+                                      type="button"
+                                      whileTap={{ scale: 0.82 }}
+                                      transition={BEUI_SNAPPY}
+                                      onClick={(e) => handleToggleFavStop(e, stop)}
+                                      className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 cursor-pointer"
+                                      aria-label={`Remove ${stop.name} from favorites`}
+                                      title="Remove from favorites"
+                                    >
+                                      <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
+                                    </motion.button>
+                                    <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all" />
+                                  </div>
+                                </div>
+                              </StaggerItem>
+                            );
+                          })}
+                        </StaggerContainer>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </motion.div>
+          ) : filteredStops.length === 0 ? (
+            <motion.div
+              key="empty-view"
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.97 }}
+              transition={BEUI_SPRING}
+              className="bg-white rounded-2xl border border-slate-200 p-10 text-center"
+            >
+              <Search className="w-7 h-7 text-slate-300 mx-auto mb-3" />
+              <h3 className="text-sm font-semibold text-slate-900 mb-1">No matching stops</h3>
+              <p className="text-xs text-slate-500 mb-4">Try a different stop name, 5-digit code, or road.</p>
+              <TactileButton
+                onClick={() => setSearchQuery('')}
+                className="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Clear Search
+              </TactileButton>
+            </motion.div>
+          ) : (
+            <motion.div
+              key={`stops-view-${activeTab}-${searchQuery ? 'search' : 'browse'}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={BEUI_SPRING}
+              className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_1px_3px_rgba(0,0,0,0.02)] overflow-hidden"
+            >
+              <StaggerContainer className="divide-y divide-slate-100">
+                {filteredStops.slice(0, 25).map((stop) => {
+                  const isClose = stop.distanceValue < 0.5;
+                  const starred = isFavStop(stop.code, favStops);
+                  return (
+                    <StaggerItem key={stop.code}>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleBusStopClick(stop)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleBusStopClick(stop);
+                          }
+                        }}
+                        className="w-full text-left px-4 py-3.5 hover:bg-slate-50 active:bg-slate-100/70 transition-colors flex items-center justify-between gap-3 group cursor-pointer"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[15px] font-semibold text-slate-900 truncate leading-snug">
+                            {stop.name}
+                          </div>
+                          <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 truncate">
+                            <span className="font-mono font-medium text-slate-600 tabular-nums">
+                              {stop.code}
+                            </span>
+                            {stop.road && (
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <span className="truncate">{stop.road}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <div className="text-right tabular-nums">
+                            <div
+                              className={`text-xs font-semibold ${
+                                isClose ? 'text-emerald-600' : 'text-slate-700'
+                              }`}
+                            >
+                              {formatDistance(stop.distance)}
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              {Math.ceil(stop.estimated_walking_time)} min
+                            </div>
+                          </div>
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.8 }}
+                            transition={BEUI_SNAPPY}
+                            onClick={(e) => handleToggleFavStop(e, stop)}
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              starred
+                                ? 'text-amber-500 hover:bg-amber-50'
+                                : 'text-slate-300 hover:text-amber-500 hover:bg-slate-100'
+                            }`}
+                            aria-label={starred ? `Unstar ${stop.name}` : `Star ${stop.name}`}
+                            title={starred ? 'Remove from favorites' : 'Save bus stop'}
+                          >
+                            <Star
+                              className={`w-4 h-4 ${starred ? 'fill-amber-400 text-amber-500' : ''}`}
+                            />
+                          </motion.button>
+                          <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-transform duration-200" />
+                        </div>
+                      </div>
+                    </StaggerItem>
+                  );
+                })}
+              </StaggerContainer>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Minimal Footer */}
+        <footer className="mt-6 pb-4 text-center text-xs text-slate-400 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+          <span>Data by LTA DataMall</span>
+          <span>·</span>
+          <a
+            href="https://buymeacoffee.com/mzhafran"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-slate-600 underline underline-offset-2 transition-colors"
+          >
+            Support
+          </a>
+          <span>·</span>
+          <span>© 2025 Hop-On SG</span>
+        </footer>
       </div>
-    </div>
+    </motion.div>
   );
 }

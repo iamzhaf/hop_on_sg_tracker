@@ -1,311 +1,261 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Polyline, CircleMarker, Marker, Tooltip } from 'react-leaflet';
-import L from 'leaflet';
-import {icon, divIcon } from 'leaflet';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
+import L, { divIcon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import MarkerClusterGroup from "react-leaflet-cluster"
+import MarkerClusterGroup from 'react-leaflet-cluster';
+import { ArrowLeft, Maximize2, Crosshair } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { BEUI_SPRING } from './beui/motionConfig';
+import { TactileButton } from './beui/MotionPrimitives';
 
-// Fictitious route + bus locations used as fallback
-const buildMockRoute = (services) => {
-  const baseLat = parseFloat(services.Latitude) || 1.3521;
-  const baseLng = parseFloat(services.Longitude) || 103.8198;
+function BusMapController({ bounds, focusTarget, focusTick }) {
+  const map = useMap();
 
-  const coords = [
-    [baseLat, baseLng],
-    [baseLat + 0.002, baseLng + 0.001],
-    [baseLat + 0.004, baseLng - 0.0005],
-    [baseLat + 0.006, baseLng + 0.0015]
-  ];
-
-  const buses = [
-    { id: 'bus-1', lat: baseLat + 0.0025, lng: baseLng + 0.0005 },
-    { id: 'bus-2', lat: baseLat + 0.0045, lng: baseLng + 0.001 }
-  ];
-
-  return { coords, buses, center: [baseLat + 0.003, baseLng + 0.0005] };
-};
-
-export default function BusLocationMap({ services, onBack, userLocation,stoplocation, busstopdetails }) {
-  const [routeCoords, setRouteCoords] = useState(null);
-  const [routeError, setRouteError] = useState(null);
-  const [busStopCoords, setBusStopCoords] = useState([]);
-
-
-  console.log("User Location",userLocation)
-  console.log("Bus Service",services.serviceno)
-
-  const { coords: mockCoords, buses, center: mockCenter } = useMemo(
-    () => buildMockRoute(services),
-    [services]
-  );
-
-  const toTitleCase = (text = "") =>
-  text
-    .replace(/-/g, ' ')
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-
-
-  const getBusStopIcon = useMemo(() => {
-    return (variant) => {
-      let background = '#10b981'; // default upcoming stop (emerald)
-
-      if (variant === 'past') {
-        background = '#94a3b8'; // slate for stops already passed
-      } else if (variant === 'current') {
-        background = '#ef4444'; // red for current stop
-      } else if (variant === 'start') {
-        background = '#059669'; // darker emerald for start
-      } else if (variant === 'end') {
-        background = '#059669'; // darker emerald for end
-      }
-
-      return L.divIcon({
-        html:
-          `<div style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:10px;background:${background};color:white;font-size:11px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,0.15);border:2px solid white;">B</div>`,
-        className: '',
-        iconSize: [20, 20],
-        iconAnchor: [10, 10]
+  useEffect(() => {
+    if (bounds && bounds.length >= 2) {
+      map.fitBounds(bounds, {
+        paddingTopLeft: [40, 92],
+        paddingBottomRight: [40, 84],
+        maxZoom: 16,
+        animate: true,
       });
-    };
-  }, []);
+    }
+  }, [map, bounds]);
 
-  const userLocationIcon = useMemo(
+  useEffect(() => {
+    if (!focusTarget || focusTick === 0) return;
+    if (focusTarget.type === 'bounds' && focusTarget.coords?.length >= 2) {
+      map.fitBounds(focusTarget.coords, {
+        paddingTopLeft: [40, 92],
+        paddingBottomRight: [40, 84],
+        maxZoom: 16,
+        animate: true,
+      });
+    } else if (focusTarget.type === 'point' && Array.isArray(focusTarget.coord)) {
+      map.flyTo(focusTarget.coord, 16, { duration: 0.65 });
+    }
+  }, [map, focusTarget, focusTick]);
+
+  return null;
+}
+
+export default function BusLocationMap({ services, onBack, stoplocation, busstopdetails }) {
+  const [focusTarget, setFocusTarget] = useState(null);
+  const [focusTick, setFocusTick] = useState(0);
+
+  const toTitleCase = (text = '') =>
+    text
+      .replace(/-/g, ' ')
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+
+  const BusStopIcon = useMemo(
     () =>
       L.divIcon({
-        html:
-          '<div style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:10px;background:#0ea5e9;color:white;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(14,165,233,0.4);border:3px solid white;">●</div>',
+        html: `<div style="position:relative;display:flex;align-items:center;justify-content:center;width:24px;height:24px;">
+          <span style="position:absolute;inset:-4px;border-radius:50%;background:rgba(220,38,38,0.22);"></span>
+          <span style="position:relative;width:16px;height:16px;border-radius:50%;background:#dc2626;border:3px solid white;box-shadow:0 2px 8px rgba(220,38,38,0.45);"></span>
+        </div>`,
         className: '',
-        iconSize: [20, 20],
-        iconAnchor: [10, 10]
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
       }),
     []
   );
-
-
- const BusStopIcon = useMemo(
-    () =>
-      L.divIcon({
-        html:
-          '<div style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50px;background:#AB1B00;color:white;font-size:14px;font-weight:700;box-shadow:0 4px 8px rgba(14,165,233,0.4);border:1px solid white;">●</div>',
-        className: '',
-        iconSize: [20, 20],
-        iconAnchor: [10, 10]
-      }),
-    []
-  );
-
 
   const createCustomClusterIcon = (cluster) => {
     return new divIcon({
-    html: `
-                  <div style="
-                    display:flex;
-                    flex-direction:column;
-                    align-items:center;
-                    gap:4px;
-                  ">
-                    <!-- Circle -->
-                    <div style="
-                      position:relative;
-                      width:54px;height:54px;border-radius:50px;
-                      display:flex;align-items:center;justify-content:center;
-                      background:#000000;
-                      border:3px solid white;
-                      box-shadow:0 2px 8px rgba(0,0,0,0.2);
-                    ">
-                      <span style="
-                        position:absolute;
-                        inset:0;
-                        display:flex;
-                        align-items:center;
-                        justify-content:center;
-                        color:white;
-                        font-size:14px;
-                        font-weight:800;
-                        line-height:1;
-                        text-shadow:0 1px 2px rgba(0,0,0,0.35);
-                        pointer-events:none;
-                      ">
-                        ${String(cluster.getChildCount())} Buses
-                      </span>
-                    </div>
-                  </div>`
-    })
-  } 
+      html: `
+        <div style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:22px;background:#0f172a;border:2.5px solid white;box-shadow:0 3px 10px rgba(15,23,42,0.3);color:white;font-size:12px;font-weight:700;">
+          ${cluster.getChildCount()}
+        </div>
+      `,
+      className: '',
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+    });
+  };
 
+  const stopCoord = useMemo(() => {
+    if (stoplocation && stoplocation.latitude && stoplocation.longitude) {
+      const lat = parseFloat(stoplocation.latitude);
+      const lng = parseFloat(stoplocation.longitude);
+      if (!Number.isNaN(lat) && !Number.isNaN(lng)) return [lat, lng];
+    }
+    return [1.3521, 103.8198];
+  }, [stoplocation]);
 
-  const hasRoute = Array.isArray(routeCoords) && routeCoords.length > 0;
-  const polylineCoords = hasRoute ? routeCoords : mockCoords;
-  const mapCenter = (typeof stoplocation  === "object" && stoplocation !== null)
-    ? [stoplocation.latitude,stoplocation.longitude]
-    : mockCenter;
+  const validBusPoints = useMemo(() => {
+    if (!services?.location?.length) return [];
+    return services.location
+      .map((loc, index) => {
+        if (!Array.isArray(loc) || loc.length < 2) return null;
+        const lat = parseFloat(loc[0]);
+        const lng = parseFloat(loc[1]);
+        if (Number.isNaN(lat) || Number.isNaN(lng) || (lat === 0 && lng === 0)) return null;
+        return {
+          coord: [lat, lng],
+          busNumber: services.serviceno[index],
+          arrival: services.arrivals[index],
+        };
+      })
+      .filter(Boolean);
+  }, [services]);
 
+  const allBounds = useMemo(() => {
+    const pts = [stopCoord, ...validBusPoints.map((b) => b.coord)];
+    return pts.length >= 2 ? pts : null;
+  }, [stopCoord, validBusPoints]);
+
+  const triggerFocus = useCallback((target) => {
+    setFocusTarget(target);
+    setFocusTick((t) => t + 1);
+  }, []);
 
   const formatArrival = (t) => {
-  if (t === 0) return "Arriving";
-  if (t === 1) return "1 min";
-  return `${t} mins`;
-};
+    if (t === 0) return 'Arr';
+    if (t === 1) return '1 min';
+    if (t == null) return 'N/A';
+    return `${t} min`;
+  };
 
   return (
-    <div className="fixed inset-0 z-40">
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-40 bg-slate-100"
+    >
       <MapContainer
-        center={mapCenter}
+        center={stopCoord}
         zoom={15}
-        style={{ height: '100%', width: '100%', filter: 'saturate(1.05) contrast(1.02)' }}
+        zoomControl={false}
+        style={{ height: '100%', width: '100%' }}
         scrollWheelZoom={true}
       >
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution="&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors"
         />
-        <Polyline
-          positions={polylineCoords}
-          pathOptions={{ color: '#10b981', weight: 4, opacity: 0.9 }}
+
+        <BusMapController
+          bounds={allBounds}
+          focusTarget={focusTarget}
+          focusTick={focusTick}
         />
 
-
-        {services.location.length > 0 && (
-        
-            <MarkerClusterGroup 
-              chunkedLoading 
-              iconCreateFunction={createCustomClusterIcon}
-            > {
-
-             services.location.map((location,index) => {
-              
-              const busNumber = services.serviceno[index];
-
-              const arrivalLabel = formatArrival(services.arrivals[index])
+        {validBusPoints.length > 0 && (
+          <MarkerClusterGroup chunkedLoading iconCreateFunction={createCustomClusterIcon}>
+            {validBusPoints.map(({ coord, busNumber, arrival }, index) => {
+              const arrivalLabel = formatArrival(arrival);
 
               const busIcon = L.divIcon({
                 html: `
-                  <div style="
-                    display:flex;
-                    flex-direction:column;
-                    align-items:center;
-                    gap:4px;
-                  ">
-                    <!-- Circle -->
-                    <div style="
-                      position:relative;
-                      width:44px;height:44px;border-radius:22px;
-                      display:flex;align-items:center;justify-content:center;
-                      background:#2563eb;
-                      border:1px solid white;
-                      box-shadow:0 2px 8px rgba(0,0,0,0.2);
-                    ">
-                      <span style="
-                        position:absolute;
-                        inset:0;
-                        display:flex;
-                        align-items:center;
-                        justify-content:center;
-                        color:white;
-                        font-size:14px;
-                        font-weight:800;
-                        line-height:1;
-                        text-shadow:0 1px 2px rgba(0,0,0,0.35);
-                        pointer-events:none;
-                      ">
-                        ${String(busNumber)}
-                      </span>
+                  <div style="display:flex;flex-direction:column;align-items:center;gap:3px;">
+                    <div style="width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;background:#0f172a;border:2.5px solid white;box-shadow:0 3px 10px rgba(15,23,42,0.28);color:white;font-size:13px;font-weight:700;">
+                      ${String(busNumber)}
                     </div>
-
-                    <!-- Text below -->
-                    <div style="
-                      padding:2px 6px;
-                      border-radius:999px;
-                      background:rgba(17,24,39,0.92);
-                      color:white;
-                      font-size:11px;
-                      font-weight:700;
-                      line-height:1.2;
-                      white-space:nowrap;
-                      box-shadow:0 2px 8px rgba(0,0,0,0.15);
-                      pointer-events:none;
-                    ">
+                    <div style="padding:1px 7px;border-radius:999px;background:rgba(15,23,42,0.92);color:white;font-size:10px;font-weight:600;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.18);">
                       ${String(arrivalLabel)}
                     </div>
                   </div>
                 `,
-                className: "",
-                iconSize: [60, 70],     // overall bounding box (circle + label)
-                iconAnchor: [30, 22],   // anchor at center of the circle (not bottom label)
+                className: '',
+                iconSize: [56, 62],
+                iconAnchor: [28, 20],
               });
 
-
-
-              return (  
-                  <Marker
-                    position={[location[0], location[1]]}
-                    icon={busIcon}
-                  >
-                  </Marker>
+              return (
+                <Marker
+                  key={`${busNumber}-${index}`}
+                  position={coord}
+                  icon={busIcon}
+                />
               );
-             })
-            }
-            </MarkerClusterGroup>
-
-        )}
-        
-      {stoplocation && (
-          <Marker
-            position={[stoplocation.latitude, stoplocation.longitude]}
-            icon={BusStopIcon}
-          >
-          </Marker>
+            })}
+          </MarkerClusterGroup>
         )}
 
+        <Marker position={stopCoord} icon={BusStopIcon} zIndexOffset={400} />
       </MapContainer>
 
-      {/* Modern Top Banner */}
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 w-[94%] max-w-5xl z-50">
-      
-        <div className="bg-white rounded-2xl shadow-lg border border-slate-200 px-6 py-4">
-            <div className="flex items-center items-stretch justify-between gap-6">
-                {/* Back Button */}
-                <button
-                onClick={onBack}
-                className="flex items-center gap-2 text-slate-600 hover:text-slate-900 font-medium transition-colors group"
-                >
-                <div className="w-8 h-8 rounded-full bg-slate-800 group-hover:bg-slate-600 flex items-center justify-center transition-colors">
-                    <svg className="w-4 h-4" fill="none" stroke="white" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
-                    </svg>
-                </div>
-                <span className="hidden sm:inline">Back</span>
-                </button>
+      {/* Compact Top Overlay */}
+      <motion.div
+        initial={{ opacity: 0, y: -18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={BEUI_SPRING}
+        className="absolute top-3 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-xl z-[1000]"
+      >
+        <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-md border border-slate-200/90 px-3.5 py-2.5 flex items-center gap-3">
+          <TactileButton
+            onClick={onBack}
+            className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors flex-shrink-0 cursor-pointer"
+            aria-label="Back"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </TactileButton>
 
-                {/* Service Info */}
-              <div className="flex flex-col flex-1 min-w-0">
-                <h2 className="busstop-title font-semibold">
-                  {toTitleCase(busstopdetails?.description)}
-                </h2>
-                <p className="text-md text-slate-700">
-                  {busstopdetails?.busStopCode}
-                </p>
-              </div>
-            </div>
-        </div>
-        
-      </div>
-
-      {/* Modern Legend */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[94%] max-w-5xl z-50">
-        <div className="bg-white rounded-xl border border-slate-200 shadow-lg px-5 py-3">
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-medium text-slate-700">
-            <div className="flex items-center gap-2">
-              <span className="inline-block w-3 h-3 rounded-full bg-red-500 border-2 border-white shadow-sm" />
-              <span>Bus-stop Location</span>
-            </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold text-slate-900 truncate">
+              {toTitleCase(busstopdetails?.description)}
+            </h2>
+            <p className="text-xs font-mono text-slate-500 tabular-nums">
+              {busstopdetails?.busStopCode} · {validBusPoints.length}{' '}
+              {validBusPoints.length === 1 ? 'bus' : 'buses'} live
+            </p>
           </div>
         </div>
-      </div>
-    </div>
+      </motion.div>
+
+      {/* Right-side Tactile Map Controls */}
+      <motion.div
+        initial={{ opacity: 0, x: 14 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={BEUI_SPRING}
+        className="absolute right-3 top-1/2 -translate-y-1/2 z-[1000] flex flex-col gap-2"
+      >
+        {allBounds && (
+          <TactileButton
+            onClick={() => triggerFocus({ type: 'bounds', coords: allBounds })}
+            className="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-md text-slate-700 hover:text-slate-900 flex items-center justify-center cursor-pointer"
+            aria-label="Fit all buses"
+            title="Fit all buses"
+          >
+            <Maximize2 className="w-4 h-4" />
+          </TactileButton>
+        )}
+
+        <TactileButton
+          onClick={() => triggerFocus({ type: 'point', coord: stopCoord })}
+          className="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-md text-slate-700 hover:text-slate-900 flex items-center justify-center cursor-pointer"
+          aria-label="Center on bus stop"
+          title="Center on bus stop"
+        >
+          <Crosshair className="w-4 h-4" />
+        </TactileButton>
+      </motion.div>
+
+      {/* Compact Bottom Legend */}
+      <motion.div
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={BEUI_SPRING}
+        className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[1000]"
+      >
+        <div className="bg-white/95 backdrop-blur-md rounded-full border border-slate-200/90 shadow-md px-4 py-2 flex items-center gap-4 text-[11px] font-medium text-slate-600">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
+            This stop
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-slate-900" />
+            Incoming bus
+          </span>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
