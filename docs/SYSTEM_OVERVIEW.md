@@ -16,7 +16,7 @@ Guided by four design pillars:
 
 ---
 
-## 2. Elements
+## 2. Components
 
 ### Static & Local Data
 - **Singapore Bus Stop Dataset** (`public/data/busstops.csv`): Bus stop codes, descriptions, road names, and GPS coordinates.

@@ -7,7 +7,7 @@ Real-time Singapore bus arrival tracker built for effortless daily commuting —
 ### Purpose
 To help Singapore commuters catch their buses effortlessly by turning real-time LTA transit data into instant, glanceable arrival times, crowd and accessibility indicators, route diagrams, and live bus maps — without ads or clutter.
 
-### Elements
+### Components
 - **Static & Local Data**: `public/data/busstops.csv` for Singapore bus stops and `localStorage` (`src/utils/favorites.js`) for saved stops and pinned bus services.
 - **External Services**: Backend API proxying LTA DataMall, Browser Geolocation API, and OpenStreetMap tiles.
 - **UI Views & Primitives**:
