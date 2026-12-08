@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Papa from 'papaparse';
 import '../App.css';
 import NearbyServices from './NearbyServices';
+import LanguageSwitcher from './LanguageSwitcher';
 import { BEUI_SPRING, BEUI_SNAPPY } from './beui/motionConfig';
 import {
   DismissibleBanner,
@@ -20,18 +21,20 @@ import {
   toggleFavStop,
   toggleFavService,
 } from '../utils/favorites';
+import { useLanguage } from '../i18n/useLanguage';
 
 const DEFAULT_LOCATION = { latitude: 1.3048, longitude: 103.8318 };
 
 export default function LandingPage() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('nearby');
   const hasGeolocation = typeof navigator !== 'undefined' && Boolean(navigator.geolocation);
   const [userLocation, setUserLocation] = useState(() => (hasGeolocation ? null : DEFAULT_LOCATION));
   const [locationLoading, setLocationLoading] = useState(hasGeolocation);
-  const [locationError, setLocationError] = useState(() =>
-    hasGeolocation ? null : 'Using default location (Orchard Road).'
+  const [locationErrorKey, setLocationErrorKey] = useState(() =>
+    hasGeolocation ? null : 'defaultLocation'
   );
   const [busStopsData, setBusStopsData] = useState([]);
   const [dataLoading, setDataLoading] = useState(true);
@@ -173,7 +176,7 @@ export default function LandingPage() {
         setLocationLoading(false);
       },
       () => {
-        setLocationError('Location unavailable — showing stops near Orchard Road.');
+        setLocationErrorKey('locationUnavailable');
         setUserLocation(DEFAULT_LOCATION);
         setLocationLoading(false);
       },
@@ -288,10 +291,10 @@ export default function LandingPage() {
 
   const tabs = useMemo(
     () => [
-      { id: 'nearby', label: 'Nearby' },
+      { id: 'nearby', label: t('tabNearby') },
       {
         id: 'saved',
-        label: totalSavedCount > 0 ? `Saved (${totalSavedCount})` : 'Saved',
+        label: totalSavedCount > 0 ? `${t('tabSaved')} (${totalSavedCount})` : t('tabSaved'),
         icon: (
           <Star
             className={`w-3.5 h-3.5 ${
@@ -300,10 +303,10 @@ export default function LandingPage() {
           />
         ),
       },
-      { id: 'az', label: 'A–Z' },
-      { id: 'services', label: 'Services', icon: <Layers className="w-3.5 h-3.5" /> },
+      { id: 'az', label: t('tabAZ') },
+      { id: 'services', label: t('tabServices'), icon: <Layers className="w-3.5 h-3.5" /> },
     ],
-    [totalSavedCount]
+    [totalSavedCount, t]
   );
 
   if (dataError) {
@@ -318,13 +321,13 @@ export default function LandingPage() {
           <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-3">
             <AlertCircle className="w-6 h-6 text-red-500" />
           </div>
-          <h2 className="text-base font-semibold text-slate-900 mb-1">Unable to load stops</h2>
+          <h2 className="text-base font-semibold text-slate-900 mb-1">{t('unableToLoadStops')}</h2>
           <p className="text-slate-500 text-sm mb-5">{dataError}</p>
           <TactileButton
             onClick={handleRetryLoad}
             className="w-full px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-medium hover:bg-slate-800 transition-colors cursor-pointer"
           >
-            Try Again
+            {t('tryAgain')}
           </TactileButton>
         </motion.div>
       </div>
@@ -342,7 +345,7 @@ export default function LandingPage() {
         >
           <Loader className="w-6 h-6 text-slate-500 animate-spin mx-auto mb-3" />
           <p className="text-sm font-medium text-slate-800">
-            {dataLoading ? 'Loading bus stops…' : 'Finding nearby stops…'}
+            {dataLoading ? t('loadingStops') : t('findingStops')}
           </p>
         </motion.div>
       </div>
@@ -375,10 +378,10 @@ export default function LandingPage() {
               </motion.div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-900 truncate">
-                  Keep Hop-on SG free & ad-free
+                  {t('supportTitle')}
                 </p>
                 <p className="text-[11px] text-amber-900/70 truncate">
-                  Buy me a coffee
+                  {t('supportSubtitle')}
                 </p>
               </div>
             </a>
@@ -392,12 +395,12 @@ export default function LandingPage() {
                 rel="noopener noreferrer"
                 className="px-2.5 py-1.5 bg-[#FFDD00] hover:bg-[#f5d400] text-slate-900 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
               >
-                Support
+                {t('supportBtn')}
               </motion.a>
               <TactileButton
                 onClick={handleDismissSupport}
                 className="p-1 text-amber-900/50 hover:text-amber-900 hover:bg-amber-200/50 rounded-lg transition-colors cursor-pointer"
-                aria-label="Dismiss support message"
+                aria-label={t('dismissSupport')}
               >
                 <X className="w-3.5 h-3.5" />
               </TactileButton>
@@ -410,7 +413,7 @@ export default function LandingPage() {
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={BEUI_SPRING}
-          className="flex items-center justify-between mb-5"
+          className="flex items-center justify-between gap-2 mb-5"
         >
           <div className="flex items-center gap-2.5">
             <motion.div
@@ -427,18 +430,21 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-full">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span>Live</span>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher />
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-full">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
+              <span>{t('live')}</span>
+            </div>
           </div>
         </motion.header>
 
         {/* Subtle Location Fallback Notice */}
         <AnimatePresence>
-          {locationError && (
+          {locationErrorKey && (
             <motion.div
               initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
@@ -447,7 +453,7 @@ export default function LandingPage() {
               className="mb-4 px-3.5 py-2.5 bg-amber-50 border border-amber-200/80 rounded-xl text-xs text-amber-800 flex items-center gap-2"
             >
               <Navigation className="w-3.5 h-3.5 flex-shrink-0 text-amber-600" />
-              <span>{locationError}</span>
+              <span>{t(locationErrorKey)}</span>
             </motion.div>
           )}
         </AnimatePresence>
@@ -459,9 +465,7 @@ export default function LandingPage() {
             <input
               type="text"
               placeholder={
-                activeTab === 'saved'
-                  ? 'Filter saved stops or services…'
-                  : 'Search stop name, code, or road…'
+                activeTab === 'saved' ? t('searchSavedPlaceholder') : t('searchPlaceholder')
               }
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -476,7 +480,7 @@ export default function LandingPage() {
                   transition={BEUI_SNAPPY}
                   onClick={() => setSearchQuery('')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer"
-                  aria-label="Clear search"
+                  aria-label={t('clearSearch')}
                 >
                   <X className="w-4 h-4" />
                 </motion.button>
@@ -497,17 +501,22 @@ export default function LandingPage() {
             <span className="text-xs text-slate-500 font-medium tabular-nums">
               {activeTab === 'services'
                 ? hasStopsWithin500m
-                  ? 'Within 500m'
-                  : 'Nearest stops'
+                  ? t('within500m')
+                  : t('nearestStops')
                 : activeTab === 'saved'
-                ? `${enrichedFavStops.length} ${enrichedFavStops.length === 1 ? 'stop' : 'stops'} · ${filteredFavServices.length} ${filteredFavServices.length === 1 ? 'bus' : 'buses'}`
+                ? t('savedSummary', {
+                    stops: enrichedFavStops.length,
+                    buses: filteredFavServices.length,
+                  })
                 : searchQuery.trim()
-                ? `${filteredStops.length} ${filteredStops.length === 1 ? 'result' : 'results'}`
+                ? filteredStops.length === 1
+                  ? t('oneResult')
+                  : t('countResults', { count: filteredStops.length })
                 : activeTab === 'nearby'
                 ? hasStopsWithin500m
-                  ? `${filteredStops.length} within 500m`
-                  : `Nearest ${filteredStops.length} (>500m)`
-                : `${busStops.length.toLocaleString()} stops`}
+                  ? t('countWithin500m', { count: filteredStops.length })
+                  : t('nearestCountOver500m', { count: filteredStops.length })
+                : t('countStops', { count: busStops.length.toLocaleString() })}
             </span>
           </div>
         </div>
@@ -539,12 +548,10 @@ export default function LandingPage() {
                     <Star className="w-5 h-5 text-amber-500" />
                   </div>
                   <h3 className="text-sm font-semibold text-slate-900 mb-1">
-                    {searchQuery.trim() ? 'No matching favorites' : 'No saved stops or buses yet'}
+                    {searchQuery.trim() ? t('noMatchingFavorites') : t('noSavedYet')}
                   </h3>
                   <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                    {searchQuery.trim()
-                      ? 'Try a different search term.'
-                      : 'Tap the star on any bus stop or bus service to keep your daily commute one tap away.'}
+                    {searchQuery.trim() ? t('tryDifferentSearch') : t('noSavedHint')}
                   </p>
                 </div>
               ) : (
@@ -553,7 +560,7 @@ export default function LandingPage() {
                   {filteredFavServices.length > 0 && (
                     <div>
                       <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-1 mb-2">
-                        Favorite Services
+                        {t('favoriteServices')}
                       </h2>
                       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_1px_3px_rgba(0,0,0,0.02)] overflow-hidden">
                         <StaggerContainer className="divide-y divide-slate-100">
@@ -579,7 +586,9 @@ export default function LandingPage() {
                                   </div>
                                   <div className="min-w-0 flex-1">
                                     <div className="text-sm font-semibold text-slate-900 truncate leading-snug">
-                                      {svc.destination ? `To ${svc.destination}` : svc.busStopName}
+                                      {svc.destination
+                                        ? t('toDest', { dest: svc.destination })
+                                        : svc.busStopName}
                                     </div>
                                     <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 truncate">
                                       <span className="truncate">{svc.busStopName}</span>
@@ -599,7 +608,6 @@ export default function LandingPage() {
                                     onClick={(e) => handleRemoveFavService(e, svc)}
                                     className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 cursor-pointer"
                                     aria-label={`Remove bus ${svc.serviceNo} from favorites`}
-                                    title="Remove from favorites"
                                   >
                                     <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
                                   </motion.button>
@@ -617,7 +625,7 @@ export default function LandingPage() {
                   {enrichedFavStops.length > 0 && (
                     <div>
                       <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider px-1 mb-2">
-                        Favorite Bus Stops
+                        {t('favoriteStops')}
                       </h2>
                       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_1px_3px_rgba(0,0,0,0.02)] overflow-hidden">
                         <StaggerContainer className="divide-y divide-slate-100">
@@ -665,7 +673,7 @@ export default function LandingPage() {
                                           {formatDistance(stop.distance)}
                                         </div>
                                         <div className="text-[11px] text-slate-400">
-                                          {Math.ceil(stop.estimated_walking_time)} min
+                                          {t('minWalk', { min: Math.ceil(stop.estimated_walking_time) })}
                                         </div>
                                       </div>
                                     )}
@@ -676,7 +684,6 @@ export default function LandingPage() {
                                       onClick={(e) => handleToggleFavStop(e, stop)}
                                       className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-500 cursor-pointer"
                                       aria-label={`Remove ${stop.name} from favorites`}
-                                      title="Remove from favorites"
                                     >
                                       <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
                                     </motion.button>
@@ -703,13 +710,13 @@ export default function LandingPage() {
               className="bg-white rounded-2xl border border-slate-200 p-10 text-center"
             >
               <Search className="w-7 h-7 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-sm font-semibold text-slate-900 mb-1">No matching stops</h3>
-              <p className="text-xs text-slate-500 mb-4">Try a different stop name, 5-digit code, or road.</p>
+              <h3 className="text-sm font-semibold text-slate-900 mb-1">{t('noMatchingStops')}</h3>
+              <p className="text-xs text-slate-500 mb-4">{t('noMatchingStopsHint')}</p>
               <TactileButton
                 onClick={() => setSearchQuery('')}
                 className="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                Clear Search
+                {t('clearSearch')}
               </TactileButton>
             </motion.div>
           ) : (
@@ -766,7 +773,7 @@ export default function LandingPage() {
                               {formatDistance(stop.distance)}
                             </div>
                             <div className="text-[11px] text-slate-400">
-                              {Math.ceil(stop.estimated_walking_time)} min
+                              {t('minWalk', { min: Math.ceil(stop.estimated_walking_time) })}
                             </div>
                           </div>
                           <motion.button
@@ -780,7 +787,6 @@ export default function LandingPage() {
                                 : 'text-slate-300 hover:text-amber-500 hover:bg-slate-100'
                             }`}
                             aria-label={starred ? `Unstar ${stop.name}` : `Star ${stop.name}`}
-                            title={starred ? 'Remove from favorites' : 'Save bus stop'}
                           >
                             <Star
                               className={`w-4 h-4 ${starred ? 'fill-amber-400 text-amber-500' : ''}`}
@@ -799,7 +805,7 @@ export default function LandingPage() {
 
         {/* Minimal Footer */}
         <footer className="mt-6 pb-4 text-center text-xs text-slate-400 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-          <span>Data by LTA DataMall</span>
+          <span>{t('dataByLta')}</span>
           <span>·</span>
           <a
             href="https://buymeacoffee.com/mzhafran"
@@ -807,7 +813,7 @@ export default function LandingPage() {
             rel="noopener noreferrer"
             className="hover:text-slate-600 underline underline-offset-2 transition-colors"
           >
-            Support
+            {t('supportBtn')}
           </a>
           <span>·</span>
           <span>© 2025 Hop-On SG</span>

@@ -16,6 +16,7 @@ import {
 import { motion } from 'framer-motion';
 import { BEUI_SPRING } from './beui/motionConfig';
 import { TactileButton } from './beui/MotionPrimitives';
+import { useLanguage } from '../i18n/useLanguage';
 
 const API_URL = import.meta.env.VITE_BACKEND_API_URL;
 
@@ -77,6 +78,7 @@ export default function RouteMap({
   availableServices = [],
   onSelectService,
 }) {
+  const { t } = useLanguage();
   const [routeCoords, setRouteCoords] = useState(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [busStopCoords, setBusStopCoords] = useState([]);
@@ -163,7 +165,7 @@ export default function RouteMap({
           dot: 'bg-emerald-500',
           hex: '#10b981',
           tooltipClass: 'gmaps-bus-tooltip gmaps-bus-tooltip-low',
-          label: 'Seats',
+          label: t('seats'),
         };
       case 'medium':
         return {
@@ -171,7 +173,7 @@ export default function RouteMap({
           dot: 'bg-amber-500',
           hex: '#d97706',
           tooltipClass: 'gmaps-bus-tooltip gmaps-bus-tooltip-medium',
-          label: 'Standing',
+          label: t('standing'),
         };
       case 'high':
         return {
@@ -179,7 +181,7 @@ export default function RouteMap({
           dot: 'bg-rose-500',
           hex: '#e11d48',
           tooltipClass: 'gmaps-bus-tooltip gmaps-bus-tooltip-high',
-          label: 'Crowded',
+          label: t('crowded'),
         };
       default:
         return {
@@ -187,7 +189,7 @@ export default function RouteMap({
           dot: 'bg-slate-400',
           hex: '#1a73e8',
           tooltipClass: 'gmaps-bus-tooltip',
-          label: 'Live',
+          label: t('live'),
         };
     }
   };
@@ -427,11 +429,11 @@ export default function RouteMap({
     setFocusTick((t) => t + 1);
   }, []);
 
-  const formatArrival = (t) => {
-    if (t === 0) return 'Arriving';
-    if (t === 1) return '1 min';
-    if (t == null) return 'Live';
-    return `${t} min`;
+  const formatArrival = (time) => {
+    if (time === 0) return t('arriving');
+    if (time === 1) return `1 ${t('minShort')}`;
+    if (time == null) return t('live');
+    return `${time} ${t('minShort')}`;
   };
 
   const isLoop =
@@ -549,12 +551,12 @@ export default function RouteMap({
             <Marker key={`stop-${index}`} position={coord} icon={getBusStopIcon(variant)}>
               {index === 0 && (
                 <Tooltip permanent direction="top" offset={[0, -10]} className="gmaps-tooltip">
-                  Start
+                  {t('start')}
                 </Tooltip>
               )}
               {index === lastIndex && (
                 <Tooltip permanent direction="top" offset={[0, -10]} className="gmaps-tooltip">
-                  End
+                  {t('end')}
                 </Tooltip>
               )}
               {isCurrent && service.BusStopDesc && (
@@ -573,7 +575,7 @@ export default function RouteMap({
             icon={userLocationIcon}
           >
             <Tooltip direction="bottom" offset={[0, 12]} className="gmaps-tooltip">
-              You are here
+              {t('youAreHere')}
             </Tooltip>
           </Marker>
         )}
@@ -587,7 +589,7 @@ export default function RouteMap({
               offset={[0, -20]}
               className={firstBusLoad.tooltipClass}
             >
-              Bus {service.ServiceNo} · {formatArrival(service.arrivals?.[0])}
+              {t('busPrefix', { no: service.ServiceNo })} · {formatArrival(service.arrivals?.[0])}
             </Tooltip>
           </Marker>
         )}
@@ -653,9 +655,9 @@ export default function RouteMap({
               <TactileButton
                 onClick={onBackToArrivals}
                 className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-[#3c4043] text-[11px] font-semibold transition-colors flex-shrink-0 cursor-pointer"
-                title="View all services at this stop"
+                title={t('allServices')}
               >
-                All services
+                {t('allServices')}
               </TactileButton>
             )
           )}
@@ -789,8 +791,10 @@ export default function RouteMap({
             {remainingStops > 0 && (
               <span className="text-xs font-medium text-[#5f6368] tabular-nums">
                 {currentStopIndex != null
-                  ? `${remainingStops} ${remainingStops === 1 ? 'stop' : 'stops'} ahead`
-                  : `${remainingStops} stops`}
+                  ? remainingStops === 1
+                    ? t('oneStopAhead')
+                    : t('stopsAhead', { count: remainingStops })
+                  : t('countStops', { count: remainingStops })}
               </span>
             )}
           </div>
@@ -800,25 +804,25 @@ export default function RouteMap({
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-1 rounded-full bg-[#1a73e8]" />
-                Route
+                {t('route')}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-1 rounded-full bg-[#aecbfa] ring-1 ring-[#8ab4f8]" />
-                Passed
+                {t('passed')}
               </span>
             </div>
             <div className="flex items-center gap-2.5">
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                Seats
+                {t('seats')}
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-amber-500" />
-                Standing
+                {t('standing')}
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-rose-500" />
-                Crowded
+                {t('crowded')}
               </span>
             </div>
           </div>

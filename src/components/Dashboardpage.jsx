@@ -4,6 +4,7 @@ import { RefreshCw, ArrowLeft, Bus, AlertCircle, Loader, Map as MapIcon, Chevron
 import { motion } from 'framer-motion';
 import RouteMap from './RouteMap';
 import BusLocationMap from './BusLocationMap';
+import LanguageSwitcher from './LanguageSwitcher';
 import { BEUI_SNAPPY, BEUI_SPRING } from './beui/motionConfig';
 import {
   AnimatedArrivalValue,
@@ -20,6 +21,7 @@ import {
   toggleFavStop,
   toggleFavService,
 } from '../utils/favorites';
+import { useLanguage } from '../i18n/useLanguage';
 
 const API_URL = import.meta.env.VITE_BACKEND_API_URL;
 const AUTO_REFRESH_MS = 15000;
@@ -69,6 +71,7 @@ const BendyBus = ({ className = 'w-5 h-4' }) => (
 export default function DashboardPage() {
   const { busStopCode, description, lat, long } = useParams();
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedBus, setSelectedBus] = useState(null);
   const [buses, setBuses] = useState([]);
@@ -254,21 +257,21 @@ export default function DashboardPage() {
           card: 'bg-emerald-50/80 border-emerald-200/80',
           dot: 'bg-emerald-500',
           text: 'text-emerald-700',
-          label: 'Seats',
+          label: t('seats'),
         };
       case 'medium':
         return {
           card: 'bg-amber-50/80 border-amber-200/80',
           dot: 'bg-amber-500',
           text: 'text-amber-700',
-          label: 'Standing',
+          label: t('standing'),
         };
       case 'high':
         return {
           card: 'bg-rose-50/80 border-rose-200/80',
           dot: 'bg-rose-500',
           text: 'text-rose-700',
-          label: 'Limited',
+          label: t('crowded'),
         };
       default:
         return {
@@ -290,7 +293,7 @@ export default function DashboardPage() {
           className="text-center"
         >
           <Loader className="w-6 h-6 text-slate-500 animate-spin mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-800">Loading arrivals…</p>
+          <p className="text-sm font-medium text-slate-800">{t('loadingArrivals')}</p>
         </motion.div>
       </div>
     );
@@ -308,20 +311,20 @@ export default function DashboardPage() {
           <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-3">
             <AlertCircle className="w-6 h-6 text-red-500" />
           </div>
-          <h2 className="text-base font-semibold text-slate-900 mb-1">No arrivals available</h2>
+          <h2 className="text-base font-semibold text-slate-900 mb-1">{t('noArrivalsAvailable')}</h2>
           <p className="text-slate-500 text-sm mb-5">{error}</p>
           <div className="space-y-2.5">
             <TactileButton
               onClick={handleRefresh}
               className="w-full px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-medium hover:bg-slate-800 transition-colors cursor-pointer"
             >
-              Try Again
+              {t('tryAgain')}
             </TactileButton>
             <TactileButton
               onClick={() => navigate('/')}
               className="w-full px-4 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-sm font-medium hover:bg-slate-200 transition-colors cursor-pointer"
             >
-              Back to Stops
+              {t('backToStops')}
             </TactileButton>
           </div>
         </motion.div>
@@ -366,11 +369,11 @@ export default function DashboardPage() {
     const firstArrival = selectedBus.arrivals?.[0];
     const arrivalLabel =
       firstArrival === 0
-        ? 'Arriving'
+        ? t('arriving')
         : firstArrival === 1
-        ? '1 min'
+        ? `1 ${t('minShort')}`
         : firstArrival != null
-        ? `${firstArrival} mins`
+        ? `${firstArrival} ${t('mins')}`
         : 'N/A';
 
     const routeStops = selectedBus.route || [];
@@ -399,13 +402,13 @@ export default function DashboardPage() {
                   className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex-shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Stops</span>
+                  <span>{t('stops')}</span>
                 </TactileButton>
                 <span className="text-slate-300 text-xs">/</span>
                 <TactileButton
                   onClick={() => setSelectedBus(null)}
                   className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer truncate max-w-[160px] sm:max-w-[220px]"
-                  title="Back to all services at this stop"
+                  title={t('allServices')}
                 >
                   <span className="truncate">{busStopName}</span>
                 </TactileButton>
@@ -416,7 +419,7 @@ export default function DashboardPage() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer flex-shrink-0"
               >
                 <MapIcon className="w-3.5 h-3.5" />
-                <span>Route Map</span>
+                <span>{t('routeMap')}</span>
               </TactileButton>
             </div>
 
@@ -456,14 +459,20 @@ export default function DashboardPage() {
                 </div>
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-slate-900 truncate">
-                    To {selectedBus.destination}
+                    {t('toDest', { dest: selectedBus.destination })}
                   </div>
                   <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
                     {selectedBus.operator && <span>{getOperatorName(selectedBus.operator)}</span>}
                     {selectedBus.type?.[0] && (
                       <>
                         <span className="text-slate-300">·</span>
-                        <span>{selectedBus.type[0]}</span>
+                        <span>
+                          {selectedBus.type[0] === 'Double Deck'
+                            ? t('doubleBus')
+                            : selectedBus.type[0] === 'Bendy'
+                            ? t('bendyBus')
+                            : t('singleBus')}
+                        </span>
                       </>
                     )}
                     {(Array.isArray(selectedBus.feature) ? selectedBus.feature[0] : selectedBus.feature) === 'WAB' && (
@@ -477,7 +486,7 @@ export default function DashboardPage() {
               </div>
 
               <div className="text-right flex-shrink-0 tabular-nums">
-                <div className="text-[11px] text-slate-400 font-medium">Next bus</div>
+                <div className="text-[11px] text-slate-400 font-medium">{t('nextBus')}</div>
                 <div className="text-base font-bold text-slate-900">{arrivalLabel}</div>
               </div>
             </motion.div>
@@ -488,12 +497,14 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between gap-2 mb-4">
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                  Route Stops
+                  {t('routeStops')}
                 </h3>
                 <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-full tabular-nums">
                   {currentIdx >= 0
-                    ? `${remainingStops} ${remainingStops === 1 ? 'stop' : 'stops'} ahead`
-                    : `${routeStops.length} stops`}
+                    ? remainingStops === 1
+                      ? t('oneStopAhead')
+                      : t('stopsAhead', { count: remainingStops })
+                    : t('countStops', { count: routeStops.length })}
                 </span>
               </div>
 
@@ -502,7 +513,7 @@ export default function DashboardPage() {
                   onClick={scrollToCurrentStop}
                   className="text-xs font-medium text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100/80 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
                 >
-                  My stop
+                  {t('myStop')}
                 </TactileButton>
               )}
             </div>
@@ -608,17 +619,17 @@ export default function DashboardPage() {
 
                           {isCurrent && (
                             <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-200/70 px-2 py-0.5 rounded-full flex-shrink-0">
-                              You are here
+                              {t('youAreHere')}
                             </span>
                           )}
                           {!isCurrent && isFirst && (
                             <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full flex-shrink-0">
-                              Start
+                              {t('start')}
                             </span>
                           )}
                           {!isCurrent && isLast && (
                             <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200/70 px-2 py-0.5 rounded-full flex-shrink-0">
-                              End
+                              {t('end')}
                             </span>
                           )}
                           {!isCurrent && !isLast && stopsAway !== null && (
@@ -679,10 +690,10 @@ export default function DashboardPage() {
               </motion.div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-900 truncate">
-                  Keep Hop-on SG free & ad-free
+                  {t('supportTitle')}
                 </p>
                 <p className="text-[11px] text-amber-900/70 truncate">
-                  Buy me a coffee
+                  {t('supportSubtitle')}
                 </p>
               </div>
             </a>
@@ -696,12 +707,12 @@ export default function DashboardPage() {
                 rel="noopener noreferrer"
                 className="px-2.5 py-1.5 bg-[#FFDD00] hover:bg-[#f5d400] text-slate-900 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
               >
-                Support
+                {t('supportBtn')}
               </motion.a>
               <TactileButton
                 onClick={handleDismissSupport}
                 className="p-1 text-amber-900/50 hover:text-amber-900 hover:bg-amber-200/50 rounded-lg transition-colors cursor-pointer"
-                aria-label="Dismiss support message"
+                aria-label={t('dismissSupport')}
               >
                 <X className="w-3.5 h-3.5" />
               </TactileButton>
@@ -722,10 +733,11 @@ export default function DashboardPage() {
               className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Stops</span>
+              <span>{t('stops')}</span>
             </TactileButton>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <LanguageSwitcher />
               <TactileButton
                 onClick={handleToggleCurrentStopFav}
                 className={`p-2 rounded-lg border transition-colors cursor-pointer ${
@@ -734,7 +746,6 @@ export default function DashboardPage() {
                     : 'bg-white border-slate-200 text-slate-500 hover:text-amber-500 hover:border-slate-300'
                 }`}
                 aria-label={isCurrentStopStarred ? 'Remove stop from favorites' : 'Save bus stop'}
-                title={isCurrentStopStarred ? 'Saved bus stop' : 'Save bus stop'}
               >
                 <Star
                   className={`w-4 h-4 ${
@@ -748,7 +759,7 @@ export default function DashboardPage() {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-300 rounded-lg text-xs font-medium transition-colors cursor-pointer"
                 >
                   <MapIcon className="w-3.5 h-3.5" />
-                  <span>Map</span>
+                  <span>{t('map')}</span>
                 </TactileButton>
               )}
               <TactileButton
@@ -756,7 +767,6 @@ export default function DashboardPage() {
                 disabled={isRefreshing}
                 className="p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-300 transition-colors disabled:opacity-50 cursor-pointer"
                 aria-label="Refresh arrivals"
-                title="Refresh"
               >
                 <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
               </TactileButton>
@@ -778,10 +788,11 @@ export default function DashboardPage() {
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                         <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                       </span>
-                      Updated{' '}
-                      {lastUpdated.toLocaleTimeString('en-SG', {
-                        hour: '2-digit',
-                        minute: '2-digit',
+                      {t('updatedAt', {
+                        time: lastUpdated.toLocaleTimeString('en-SG', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }),
                       })}
                     </span>
                   </>
@@ -800,8 +811,8 @@ export default function DashboardPage() {
             className="bg-white rounded-2xl border border-slate-200 p-10 text-center"
           >
             <Bus className="w-7 h-7 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-sm font-semibold text-slate-900 mb-1">No buses available</h3>
-            <p className="text-xs text-slate-500">There are currently no buses serving this stop.</p>
+            <h3 className="text-sm font-semibold text-slate-900 mb-1">{t('noBusesAvailable')}</h3>
+            <p className="text-xs text-slate-500">{t('noBusesAtStop')}</p>
           </motion.div>
         ) : (
           <>
@@ -809,15 +820,15 @@ export default function DashboardPage() {
             <div className="flex items-center justify-end gap-3.5 px-1 mb-2.5 text-[11px] font-medium text-slate-500">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                <span>Seats</span>
+                <span>{t('seats')}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                <span>Standing</span>
+                <span>{t('standing')}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                <span>Crowded</span>
+                <span>{t('crowded')}</span>
               </span>
             </div>
 
@@ -928,11 +939,11 @@ export default function DashboardPage() {
                                 }`}
                               >
                                 <AnimatedArrivalValue
-                                  value={time === null ? '—' : isArriving ? 'Arr' : time}
+                                  value={time === null ? '—' : isArriving ? t('arrShort') : time}
                                 />
                                 {time !== null && !isArriving && (
                                   <span className="text-[11px] font-medium text-slate-500 ml-0.5">
-                                    min
+                                    {t('minShort')}
                                   </span>
                                 )}
                               </span>
@@ -953,10 +964,10 @@ export default function DashboardPage() {
                                   )}
                                   <span className="font-medium truncate">
                                     {busType === 'Double Deck'
-                                      ? 'Double'
+                                      ? t('doubleBus')
                                       : busType === 'Bendy'
-                                      ? 'Bendy'
-                                      : 'Single'}
+                                      ? t('bendyBus')
+                                      : t('singleBus')}
                                   </span>
                                 </span>
                               ) : (
@@ -987,9 +998,9 @@ export default function DashboardPage() {
 
         {/* Quiet Footer */}
         <footer className="mt-6 pb-4 text-center text-xs text-slate-400 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-          <span>LTA DataMall</span>
+          <span>{t('dataByLta')}</span>
           <span>·</span>
-          <span>Auto-updates every 15s</span>
+          <span>{t('autoUpdates15s')}</span>
           <span>·</span>
           <a
             href="https://buymeacoffee.com/mzhafran"
@@ -997,7 +1008,7 @@ export default function DashboardPage() {
             rel="noopener noreferrer"
             className="hover:text-slate-600 underline underline-offset-2 transition-colors"
           >
-            Support
+            {t('supportBtn')}
           </a>
         </footer>
       </div>

@@ -7,6 +7,7 @@ import { ArrowLeft, Maximize2, Crosshair } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { BEUI_SPRING } from './beui/motionConfig';
 import { TactileButton } from './beui/MotionPrimitives';
+import { useLanguage } from '../i18n/useLanguage';
 
 function BusMapController({ bounds, focusTarget, focusTick }) {
   const map = useMap();
@@ -40,6 +41,7 @@ function BusMapController({ bounds, focusTarget, focusTick }) {
 }
 
 export default function BusLocationMap({ services, onBack, stoplocation, busstopdetails }) {
+  const { t } = useLanguage();
   const [focusTarget, setFocusTarget] = useState(null);
   const [focusTick, setFocusTick] = useState(0);
 
@@ -123,11 +125,11 @@ export default function BusLocationMap({ services, onBack, stoplocation, busstop
     setFocusTick((t) => t + 1);
   }, []);
 
-  const formatArrival = (t) => {
-    if (t === 0) return 'Arr';
-    if (t === 1) return '1 min';
-    if (t == null) return 'N/A';
-    return `${t} min`;
+  const formatArrival = (time) => {
+    if (time === 0) return t('arrShort');
+    if (time === 1) return `1 ${t('minShort')}`;
+    if (time == null) return 'N/A';
+    return `${time} ${t('minShort')}`;
   };
 
   return (
@@ -212,8 +214,10 @@ export default function BusLocationMap({ services, onBack, stoplocation, busstop
               {toTitleCase(busstopdetails?.description)}
             </h2>
             <p className="text-xs font-mono text-slate-500 tabular-nums">
-              {busstopdetails?.busStopCode} · {validBusPoints.length}{' '}
-              {validBusPoints.length === 1 ? 'bus' : 'buses'} live
+              {busstopdetails?.busStopCode} ·{' '}
+              {validBusPoints.length === 1
+                ? t('oneBusLive')
+                : t('busesLive', { count: validBusPoints.length })}
             </p>
           </div>
         </div>
@@ -257,19 +261,19 @@ export default function BusLocationMap({ services, onBack, stoplocation, busstop
         <div className="bg-white/95 backdrop-blur-md rounded-full border border-slate-200/90 shadow-md px-4 py-2 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[11px] font-medium text-slate-600">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
-            Stop
+            {t('stop')}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            Seats
+            {t('seats')}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
-            Standing
+            {t('standing')}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-rose-500" />
-            Crowded
+            {t('crowded')}
           </span>
         </div>
       </motion.div>

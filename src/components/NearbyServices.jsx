@@ -4,10 +4,12 @@ import { motion } from 'framer-motion';
 import RouteMap from './RouteMap';
 import { BEUI_SNAPPY } from './beui/motionConfig';
 import { StaggerContainer, StaggerItem } from './beui/MotionPrimitives';
+import { useLanguage } from '../i18n/useLanguage';
 
 const API_URL = import.meta.env.VITE_BACKEND_API_URL;
 
 export default function NearbyServices({ userLocation, busStops }) {
+  const { t } = useLanguage();
   const [nearbyServices, setNearbyServices] = useState([]);
   const [nearbyLoading, setNearbyLoading] = useState(false);
   const [nearbyError, setNearbyError] = useState(null);
@@ -60,7 +62,7 @@ export default function NearbyServices({ userLocation, busStops }) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
         <Loader className="w-5 h-5 text-slate-500 animate-spin mx-auto mb-2" />
-        <p className="text-xs font-medium text-slate-600">Loading nearby services…</p>
+        <p className="text-xs font-medium text-slate-600">{t('loadingNearbyServices')}</p>
       </div>
     );
   }
@@ -88,7 +90,7 @@ export default function NearbyServices({ userLocation, busStops }) {
   if (!nearbyServices.length) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
-        <p className="text-xs text-slate-500">No nearby bus services found.</p>
+        <p className="text-xs text-slate-500">{t('noNearbyServices')}</p>
       </div>
     );
   }
