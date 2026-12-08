@@ -66,39 +66,6 @@ const BendyBus = ({ className = 'w-5 h-4' }) => (
   </svg>
 );
 
-const CrowdBars = ({ load, label }) => {
-  const level = load === 'low' ? 1 : load === 'medium' ? 2 : load === 'high' ? 3 : 0;
-  const activeColor =
-    load === 'low'
-      ? 'bg-emerald-500'
-      : load === 'medium'
-      ? 'bg-amber-500'
-      : load === 'high'
-      ? 'bg-rose-500'
-      : 'bg-slate-300';
-  const inactiveColor =
-    load === 'low'
-      ? 'bg-emerald-200/80'
-      : load === 'medium'
-      ? 'bg-amber-200/80'
-      : load === 'high'
-      ? 'bg-rose-200/80'
-      : 'bg-slate-200';
-
-  return (
-    <span
-      className="inline-flex items-end gap-[2px] h-3.5 flex-shrink-0"
-      title={label}
-      aria-label={label}
-      role="img"
-    >
-      <span className={`w-[3.5px] h-1.5 rounded-full ${level >= 1 ? activeColor : inactiveColor}`} />
-      <span className={`w-[3.5px] h-2.5 rounded-full ${level >= 2 ? activeColor : inactiveColor}`} />
-      <span className={`w-[3.5px] h-3.5 rounded-full ${level >= 3 ? activeColor : inactiveColor}`} />
-    </span>
-  );
-};
-
 export default function DashboardPage() {
   const { busStopCode, description, lat, long } = useParams();
   const navigate = useNavigate();
@@ -836,18 +803,18 @@ export default function DashboardPage() {
           </motion.div>
         ) : (
           <>
-            {/* Compact Crowd Indicator Key */}
+            {/* Compact Load Color Key */}
             <div className="flex items-center justify-end gap-3.5 px-1 mb-2.5 text-[11px] font-medium text-slate-500">
               <span className="inline-flex items-center gap-1.5">
-                <CrowdBars load="low" label="Seats available" />
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                 <span>Seats</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CrowdBars load="medium" label="Standing available" />
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                 <span>Standing</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CrowdBars load="high" label="Limited standing" />
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
                 <span>Crowded</span>
               </span>
             </div>
@@ -942,11 +909,17 @@ export default function DashboardPage() {
                         return (
                           <div
                             key={idx}
+                            title={time !== null ? loadStyle.label : 'No arrival'}
+                            aria-label={
+                              time !== null
+                                ? `${isArriving ? 'Arriving' : `${time} min`}, ${loadStyle.label}`
+                                : 'No arrival'
+                            }
                             className={`rounded-xl border px-2.5 py-2 transition-colors ${loadStyle.card} ${
                               idx > 0 ? 'opacity-85' : ''
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-1">
+                            <div className="flex items-baseline justify-between gap-1">
                               <span
                                 className={`text-lg sm:text-xl font-bold tracking-tight tabular-nums leading-none ${
                                   time === null ? 'text-slate-400' : 'text-slate-900'
@@ -961,10 +934,6 @@ export default function DashboardPage() {
                                   </span>
                                 )}
                               </span>
-                              <CrowdBars
-                                load={time !== null ? bus.load?.[idx] : null}
-                                label={time !== null ? loadStyle.label : 'No arrival'}
-                              />
                             </div>
 
                             <div className="mt-1.5 flex items-center justify-between gap-1 text-[11px]">
