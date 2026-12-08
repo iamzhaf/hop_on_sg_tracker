@@ -20,7 +20,7 @@ Guided by four design pillars:
 
 ### Static & Local Data
 - **Singapore Bus Stop Dataset** (`public/data/busstops.csv`): Bus stop codes, descriptions, road names, and GPS coordinates.
-- **Local Persistence** (`src/utils/favorites.js`): Browser `localStorage` storing saved bus stops (`hopon_fav_stops`), pinned stop-specific bus services (`hopon_fav_services`), and UI preferences.
+- **Local Persistence** (`src/utils/favorites.js`, `src/i18n/LanguageContext.jsx`): Browser `localStorage` storing saved bus stops (`hopon_fav_stops`), pinned stop-specific bus services (`hopon_fav_services`), selected language (`hopon_lang`), and UI preferences.
 
 ### External Services
 - **Backend API**: Proxies LTA DataMall for live bus arrivals, nearby services, and route coordinates.
@@ -29,8 +29,9 @@ Guided by four design pillars:
 
 ### UI Views & Primitives
 - **Stop Discovery** (`src/components/Landingpage.jsx`, `src/components/NearbyServices.jsx`): Search across all stops, **Nearby** (within 500m), **Saved** favorites, **A–Z**, and **Services**.
-- **Live Arrivals & Route Node Graph** (`src/components/Dashboardpage.jsx`): Real-time arrival cards (ETA, load status, deck type, wheelchair accessibility) and a two-tone stop-by-stop transit diagram.
-- **Interactive Maps** (`src/components/RouteMap.jsx`, `src/components/BusLocationMap.jsx`): Google Maps-inspired route view (light blue for passed segments, deep blue for upcoming segments), stop nodes, live bus locations, and tactile focus controls.
+- **Live Arrivals & Route Node Graph** (`src/components/Dashboardpage.jsx`): Color-coded arrival tiles (ETA, crowd load, plain-language bus type `Single` / `Double` / `Bendy`, wheelchair accessibility) and a two-tone stop-by-stop transit diagram.
+- **Interactive Maps** (`src/components/RouteMap.jsx`, `src/components/BusLocationMap.jsx`): Google Maps-inspired route view (light blue for passed segments, deep blue for upcoming segments), stop nodes, live bus locations with load-colored next-bus timing pills, and tactile focus controls.
+- **Multi-Language Layer** (`src/i18n/`, `src/components/LanguageSwitcher.jsx`): Instant switching across Singapore's four official languages (**English**, **中文**, **Bahasa Melayu**, **தமிழ்**) while keeping official English LTA stop names aligned with physical bus stop signage.
 - **Motion Layer** (`src/components/beui/MotionPrimitives.jsx`, `src/components/beui/motionConfig.js`): Copy-and-own Framer Motion spring primitives respecting `prefers-reduced-motion`.
 
 ---
@@ -52,5 +53,5 @@ flowchart LR
 
 - **Location → Discovery**: GPS coordinates combine with `busstops.csv` (via Haversine distance) to rank stops within 500m and estimate walking times, falling back to Orchard Road if location is unavailable.
 - **Selection → Live Polling**: Selecting a stop opens its dashboard and polls the backend every 15 seconds, updating arrival countdowns, seat availability, and live bus positions automatically.
-- **Personalization Loop**: Starring stops or services writes to `localStorage`, feeding back into the **Saved** tab on Home and automatically pinning favorite services to the top of a stop's arrivals list.
+- **Personalization Loop**: Starring stops/services and selecting a preferred language (`EN / 中文 / BM / தமிழ்`) write to `localStorage`, feeding back into the **Saved** tab, automatically pinning favorite services to the top of a stop's arrivals list, and adapting the UI language across all views.
 - **Drill-down & Switching**: Tapping any bus service transitions smoothly from live arrivals → route node graph → live route map, while the service switcher lets commuters jump horizontally between services at the same stop without losing context.
