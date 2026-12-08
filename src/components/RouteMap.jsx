@@ -155,12 +155,51 @@ export default function RouteMap({
     []
   );
 
-  // Google Maps style live transit bus icon
+  const getLoadMeta = (load) => {
+    switch (load) {
+      case 'low':
+        return {
+          pill: 'bg-emerald-50 text-emerald-800 border-emerald-200/90',
+          dot: 'bg-emerald-500',
+          hex: '#10b981',
+          tooltipClass: 'gmaps-bus-tooltip gmaps-bus-tooltip-low',
+          label: 'Seats',
+        };
+      case 'medium':
+        return {
+          pill: 'bg-amber-50 text-amber-800 border-amber-200/90',
+          dot: 'bg-amber-500',
+          hex: '#d97706',
+          tooltipClass: 'gmaps-bus-tooltip gmaps-bus-tooltip-medium',
+          label: 'Standing',
+        };
+      case 'high':
+        return {
+          pill: 'bg-rose-50 text-rose-800 border-rose-200/90',
+          dot: 'bg-rose-500',
+          hex: '#e11d48',
+          tooltipClass: 'gmaps-bus-tooltip gmaps-bus-tooltip-high',
+          label: 'Crowded',
+        };
+      default:
+        return {
+          pill: 'bg-slate-100 text-slate-600 border-slate-200',
+          dot: 'bg-slate-400',
+          hex: '#1a73e8',
+          tooltipClass: 'gmaps-bus-tooltip',
+          label: 'Live',
+        };
+    }
+  };
+
+  const firstBusLoad = getLoadMeta(service.load?.[0]);
+
+  // Google Maps style live transit bus icon tinted by current bus load
   const BusLocationIcon = useMemo(
     () =>
       L.divIcon({
         html: `
-          <div style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:18px;background:#1a73e8;border:3px solid #ffffff;box-shadow:0 3px 10px rgba(26,115,232,0.45);">
+          <div style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:18px;background:${firstBusLoad.hex};border:3px solid #ffffff;box-shadow:0 3px 10px rgba(15,23,42,0.35);">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M19 17h2l-1-5V6a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v6l-1 5h2"/>
               <path d="M7 17v2a2 2 0 1 0 4 0v-2"/>
@@ -173,7 +212,7 @@ export default function RouteMap({
         iconSize: [36, 36],
         iconAnchor: [18, 18],
       }),
-    []
+    [firstBusLoad.hex]
   );
 
   useEffect(() => {
@@ -542,7 +581,12 @@ export default function RouteMap({
         {/* Live Bus Location */}
         {liveBusCoord && (
           <Marker position={liveBusCoord} icon={BusLocationIcon} zIndexOffset={500}>
-            <Tooltip permanent direction="top" offset={[0, -20]} className="gmaps-bus-tooltip">
+            <Tooltip
+              permanent
+              direction="top"
+              offset={[0, -20]}
+              className={firstBusLoad.tooltipClass}
+            >
               Bus {service.ServiceNo} · {formatArrival(service.arrivals?.[0])}
             </Tooltip>
           </Marker>
@@ -715,14 +759,33 @@ export default function RouteMap({
         transition={BEUI_SPRING}
         className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-xl z-[1000]"
       >
-        <div className="bg-white rounded-2xl shadow-[0_4px_16px_rgba(60,64,67,0.2)] border border-slate-200/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {service.arrivals?.[0] != null && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#e6f4ea] text-[#137333] text-xs font-semibold tabular-nums">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#188038] animate-pulse" />
-                {formatArrival(service.arrivals[0])}
-              </span>
-            )}
+        <div className="bg-white rounded-2xl shadow-[0_4px_16px_rgba(60,64,67,0.2)] border border-slate-200/70 px-4 py-3 space-y-2">
+          {/* Next Bus Timings (color-coded by bus load) + Stops Ahead */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {Array.isArray(service.arrivals) &&
+                service.arrivals.slice(0, 3).map((time, idx) => {
+                  if (time == null) return null;
+                  const meta = getLoadMeta(service.load?.[idx]);
+                  return (
+                    <span
+                      key={idx}
+                      title={meta.label}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold tabular-nums ${meta.pill} ${
+                        idx > 0 ? 'opacity-85' : ''
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${meta.dot} ${
+                          idx === 0 ? 'animate-pulse' : ''
+                        }`}
+                      />
+                      {formatArrival(time)}
+                    </span>
+                  );
+                })}
+            </div>
+
             {remainingStops > 0 && (
               <span className="text-xs font-medium text-[#5f6368] tabular-nums">
                 {currentStopIndex != null
@@ -732,19 +795,32 @@ export default function RouteMap({
             )}
           </div>
 
-          <div className="flex items-center gap-3.5 text-[11px] font-medium text-[#5f6368]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-1 rounded-full bg-[#1a73e8]" />
-              Route
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-1 rounded-full bg-[#aecbfa] ring-1 ring-[#8ab4f8]" />
-              Passed
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#ea4335]" />
-              Stop
-            </span>
+          {/* Compact Route & Load Key */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[11px] font-medium text-[#5f6368]">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-1 rounded-full bg-[#1a73e8]" />
+                Route
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-1 rounded-full bg-[#aecbfa] ring-1 ring-[#8ab4f8]" />
+                Passed
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                Seats
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                Standing
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-rose-500" />
+                Crowded
+              </span>
+            </div>
           </div>
         </div>
       </motion.div>

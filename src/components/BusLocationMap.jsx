@@ -100,10 +100,18 @@ export default function BusLocationMap({ services, onBack, stoplocation, busstop
           coord: [lat, lng],
           busNumber: services.serviceno[index],
           arrival: services.arrivals[index],
+          load: services.loads?.[index],
         };
       })
       .filter(Boolean);
   }, [services]);
+
+  const getLoadColorHex = (load) => {
+    if (load === 'low') return '#10b981';
+    if (load === 'medium') return '#d97706';
+    if (load === 'high') return '#e11d48';
+    return '#0f172a';
+  };
 
   const allBounds = useMemo(() => {
     const pts = [stopCoord, ...validBusPoints.map((b) => b.coord)];
@@ -149,8 +157,9 @@ export default function BusLocationMap({ services, onBack, stoplocation, busstop
 
         {validBusPoints.length > 0 && (
           <MarkerClusterGroup chunkedLoading iconCreateFunction={createCustomClusterIcon}>
-            {validBusPoints.map(({ coord, busNumber, arrival }, index) => {
+            {validBusPoints.map(({ coord, busNumber, arrival, load }, index) => {
               const arrivalLabel = formatArrival(arrival);
+              const loadHex = getLoadColorHex(load);
 
               const busIcon = L.divIcon({
                 html: `
@@ -158,7 +167,7 @@ export default function BusLocationMap({ services, onBack, stoplocation, busstop
                     <div style="width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;background:#0f172a;border:2.5px solid white;box-shadow:0 3px 10px rgba(15,23,42,0.28);color:white;font-size:13px;font-weight:700;">
                       ${String(busNumber)}
                     </div>
-                    <div style="padding:1px 7px;border-radius:999px;background:rgba(15,23,42,0.92);color:white;font-size:10px;font-weight:600;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.18);">
+                    <div style="padding:1px 7px;border-radius:999px;background:${loadHex};color:white;font-size:10px;font-weight:700;white-space:nowrap;border:1.5px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.2);">
                       ${String(arrivalLabel)}
                     </div>
                   </div>
@@ -245,14 +254,22 @@ export default function BusLocationMap({ services, onBack, stoplocation, busstop
         transition={BEUI_SPRING}
         className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[1000]"
       >
-        <div className="bg-white/95 backdrop-blur-md rounded-full border border-slate-200/90 shadow-md px-4 py-2 flex items-center gap-4 text-[11px] font-medium text-slate-600">
+        <div className="bg-white/95 backdrop-blur-md rounded-full border border-slate-200/90 shadow-md px-4 py-2 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[11px] font-medium text-slate-600">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
-            This stop
+            Stop
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-slate-900" />
-            Incoming bus
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            Seats
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            Standing
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-rose-500" />
+            Crowded
           </span>
         </div>
       </motion.div>

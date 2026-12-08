@@ -55,6 +55,21 @@
   display: none;
 }
 
+.gmaps-bus-tooltip-low.leaflet-tooltip {
+  background: #10b981;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.4);
+}
+
+.gmaps-bus-tooltip-medium.leaflet-tooltip {
+  background: #d97706;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.4);
+}
+
+.gmaps-bus-tooltip-high.leaflet-tooltip {
+  background: #e11d48;
+  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.4);
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

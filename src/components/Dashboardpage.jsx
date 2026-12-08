@@ -140,6 +140,7 @@ export default function DashboardPage() {
       Direction: service.route_direction,
       location: service.location,
       arrivals: service.arrivals,
+      load: service.load,
       Dest_Desc: service.destination,
       BusStopDesc: busStopName,
       BusStopCode: busStopCode,
@@ -153,7 +154,8 @@ export default function DashboardPage() {
     const services = busList.map((service) => service.number);
     const locations = busList.map((service) => service.location[0]);
     const arrivals = busList.map((service) => service.arrivals[0]);
-    setAllServicesLocation({ serviceno: services, location: locations, arrivals });
+    const loads = busList.map((service) => service.load?.[0]);
+    setAllServicesLocation({ serviceno: services, location: locations, arrivals, loads });
   };
 
   const loadBusArrivals = useCallback(
