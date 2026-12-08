@@ -8,9 +8,10 @@ Real-time Singapore bus arrival tracker built for effortless daily commuting —
 To help Singapore commuters catch their buses effortlessly by turning real-time LTA transit data into instant, glanceable arrival times, crowd and accessibility indicators, route diagrams, and live bus maps — without ads or clutter.
 
 ### Components
+- **Frontend Framework**: Built with **React 18** (`src/App.jsx`), bundled with **Vite**, and styled with **Tailwind CSS v4** as a mobile-first single-page web application (PWA).
 - **Static & Local Data**: `public/data/busstops.csv` for Singapore bus stops and `localStorage` (`src/utils/favorites.js`, `src/i18n/LanguageContext.jsx`) for saved stops, pinned bus services, and preferred language.
 - **External Services**: Backend API proxying LTA DataMall, Browser Geolocation API, and OpenStreetMap tiles.
-- **UI Views & Primitives (React 18 + Vite + Tailwind CSS)**:
+- **UI Views & Primitives**:
   - **Stop Discovery** (`Landingpage.jsx`, `NearbyServices.jsx`): Search, Nearby (within 500m), Saved, A–Z, and Nearby Services.
   - **Live Arrivals & Route Node Graph** (`Dashboardpage.jsx`): Color-coded arrival tiles (ETA, crowd load, plain-language `Single` / `Double` / `Bendy`, WAB) and stop-by-stop transit route diagram.
   - **Interactive Maps** (`RouteMap.jsx`, `BusLocationMap.jsx`, React-Leaflet): Live bus locations, load-colored next-bus timing pills, two-tone route paths, stop nodes, and quick service switching.

@@ -18,6 +18,9 @@ Guided by four design pillars:
 
 ## 2. Components
 
+### Frontend Framework
+- **React 18 + Vite + Tailwind CSS v4** (`src/App.jsx`, `src/main.jsx`): Mobile-first single-page web application (PWA) managing client-side view state, live polling, and responsive layouts.
+
 ### Static & Local Data
 - **Singapore Bus Stop Dataset** (`public/data/busstops.csv`): Bus stop codes, descriptions, road names, and GPS coordinates.
 - **Local Persistence** (`src/utils/favorites.js`, `src/i18n/LanguageContext.jsx`): Browser `localStorage` storing saved bus stops (`hopon_fav_stops`), pinned stop-specific bus services (`hopon_fav_services`), selected language (`hopon_lang`), and UI preferences.
@@ -27,7 +30,7 @@ Guided by four design pillars:
 - **Browser Geolocation API**: Determines the commuter's current location (with a graceful fallback to Orchard Road).
 - **OpenStreetMap Tiles**: Free, API-key-free cartography powering the interactive maps.
 
-### UI Views & Primitives (React 18 + Vite + Tailwind CSS)
+### UI Views & Primitives
 - **Stop Discovery** (`src/components/Landingpage.jsx`, `src/components/NearbyServices.jsx`): Search across all stops, **Nearby** (within 500m), **Saved** favorites, **A–Z**, and **Services**.
 - **Live Arrivals & Route Node Graph** (`src/components/Dashboardpage.jsx`): Color-coded arrival tiles (ETA, crowd load, plain-language bus type `Single` / `Double` / `Bendy`, wheelchair accessibility) and a two-tone stop-by-stop transit diagram.
 - **Interactive Maps** (`src/components/RouteMap.jsx`, `src/components/BusLocationMap.jsx`, React-Leaflet): Google Maps-inspired route view (light blue for passed segments, deep blue for upcoming segments), stop nodes, live bus locations with load-colored next-bus timing pills, and tactile focus controls.
