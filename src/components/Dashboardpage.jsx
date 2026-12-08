@@ -35,7 +35,7 @@ const SingleDeckBus = ({ className = 'w-3.5 h-3.5' }) => (
   </svg>
 );
 
-const DoubleDeckBus = ({ className = 'w-3.5 h-3.5' }) => (
+const DoubleDeckBus = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
     <path d="M4 3c0-0.5.4-1 1-1h14c.6 0 1 .5 1 1v5H4V3z" />
     <rect x="5" y="3.5" width="3" height="2.5" rx="0.3" fill="white" opacity="0.35" />
@@ -50,6 +50,54 @@ const DoubleDeckBus = ({ className = 'w-3.5 h-3.5' }) => (
     <circle cx="17" cy="18.5" r="1.5" />
   </svg>
 );
+
+const BendyBus = ({ className = 'w-5 h-4' }) => (
+  <svg viewBox="0 0 30 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M2 8c0-1.1.9-2 2-2h9v11H4c-1.1 0-2-.9-2-2V8z" />
+    <rect x="13.5" y="7" width="3" height="9" rx="0.5" opacity="0.6" />
+    <path d="M17 6h9c1.1 0 2 .9 2 2v7c0 1.1-.9 2-2 2h-9V6z" />
+    <rect x="4" y="8.5" width="3.5" height="3.5" rx="0.4" fill="white" opacity="0.35" />
+    <rect x="8.5" y="8.5" width="3.5" height="3.5" rx="0.4" fill="white" opacity="0.35" />
+    <rect x="18.5" y="8.5" width="3.5" height="3.5" rx="0.4" fill="white" opacity="0.35" />
+    <rect x="23" y="8.5" width="3.5" height="3.5" rx="0.4" fill="white" opacity="0.35" />
+    <circle cx="6.5" cy="18.5" r="1.5" />
+    <circle cx="15" cy="18.5" r="1.5" />
+    <circle cx="24" cy="18.5" r="1.5" />
+  </svg>
+);
+
+const CrowdBars = ({ load, label }) => {
+  const level = load === 'low' ? 1 : load === 'medium' ? 2 : load === 'high' ? 3 : 0;
+  const activeColor =
+    load === 'low'
+      ? 'bg-emerald-500'
+      : load === 'medium'
+      ? 'bg-amber-500'
+      : load === 'high'
+      ? 'bg-rose-500'
+      : 'bg-slate-300';
+  const inactiveColor =
+    load === 'low'
+      ? 'bg-emerald-200/80'
+      : load === 'medium'
+      ? 'bg-amber-200/80'
+      : load === 'high'
+      ? 'bg-rose-200/80'
+      : 'bg-slate-200';
+
+  return (
+    <span
+      className="inline-flex items-end gap-[2px] h-3.5 flex-shrink-0"
+      title={label}
+      aria-label={label}
+      role="img"
+    >
+      <span className={`w-[3.5px] h-1.5 rounded-full ${level >= 1 ? activeColor : inactiveColor}`} />
+      <span className={`w-[3.5px] h-2.5 rounded-full ${level >= 2 ? activeColor : inactiveColor}`} />
+      <span className={`w-[3.5px] h-3.5 rounded-full ${level >= 3 ? activeColor : inactiveColor}`} />
+    </span>
+  );
+};
 
 export default function DashboardPage() {
   const { busStopCode, description, lat, long } = useParams();
@@ -787,7 +835,24 @@ export default function DashboardPage() {
             <p className="text-xs text-slate-500">There are currently no buses serving this stop.</p>
           </motion.div>
         ) : (
-          <StaggerContainer className="space-y-2.5">
+          <>
+            {/* Compact Crowd Indicator Key */}
+            <div className="flex items-center justify-end gap-3.5 px-1 mb-2.5 text-[11px] font-medium text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <CrowdBars load="low" label="Seats available" />
+                <span>Seats</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CrowdBars load="medium" label="Standing available" />
+                <span>Standing</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CrowdBars load="high" label="Limited standing" />
+                <span>Crowded</span>
+              </span>
+            </div>
+
+            <StaggerContainer className="space-y-2.5">
             {orderedBuses.map((bus, index) => {
               const category = getServiceCategory(bus.number);
               const isStarred = isFavService(busStopCode, bus.number, favServices);
@@ -881,9 +946,9 @@ export default function DashboardPage() {
                               idx > 0 ? 'opacity-85' : ''
                             }`}
                           >
-                            <div className="flex items-baseline justify-between gap-1">
+                            <div className="flex items-center justify-between gap-1">
                               <span
-                                className={`text-lg sm:text-xl font-bold tracking-tight tabular-nums ${
+                                className={`text-lg sm:text-xl font-bold tracking-tight tabular-nums leading-none ${
                                   time === null ? 'text-slate-400' : 'text-slate-900'
                                 }`}
                               >
@@ -891,46 +956,49 @@ export default function DashboardPage() {
                                   value={time === null ? '—' : isArriving ? 'Arr' : time}
                                 />
                                 {time !== null && !isArriving && (
-                                  <span className="text-xs font-medium text-slate-500 ml-0.5">
+                                  <span className="text-[11px] font-medium text-slate-500 ml-0.5">
                                     min
                                   </span>
                                 )}
                               </span>
-                              <span
-                                className={`w-2 h-2 rounded-full flex-shrink-0 ${loadStyle.dot} ${
-                                  isArriving ? 'animate-pulse' : ''
-                                }`}
-                                title={loadStyle.label}
+                              <CrowdBars
+                                load={time !== null ? bus.load?.[idx] : null}
+                                label={time !== null ? loadStyle.label : 'No arrival'}
                               />
                             </div>
 
-                            <div className="mt-1 flex items-center justify-between gap-1 text-[11px]">
-                              <span className={`font-medium truncate ${loadStyle.text}`}>
-                                {time !== null ? loadStyle.label : 'N/A'}
-                              </span>
-
-                              {time !== null && busType && (
-                                <span className="inline-flex items-center gap-0.5 text-slate-500 flex-shrink-0">
+                            <div className="mt-1.5 flex items-center justify-between gap-1 text-[11px]">
+                              {time !== null && busType ? (
+                                <span
+                                  className="inline-flex items-center gap-1 text-slate-600 min-w-0"
+                                  title={busType}
+                                >
                                   {busType === 'Double Deck' ? (
-                                    <DoubleDeckBus className="w-3 h-3" />
+                                    <DoubleDeckBus className="w-3.5 h-3.5 flex-shrink-0" />
+                                  ) : busType === 'Bendy' ? (
+                                    <BendyBus className="w-4 h-3.5 flex-shrink-0" />
                                   ) : (
-                                    <SingleDeckBus className="w-3 h-3" />
+                                    <SingleDeckBus className="w-3.5 h-3.5 flex-shrink-0" />
                                   )}
-                                  <span className="font-medium">
+                                  <span className="font-medium truncate">
                                     {busType === 'Double Deck'
-                                      ? 'DD'
+                                      ? 'Double'
                                       : busType === 'Bendy'
-                                      ? 'BD'
-                                      : 'SD'}
+                                      ? 'Bendy'
+                                      : 'Single'}
                                   </span>
-                                  {isWab && (
-                                    <span
-                                      className="text-blue-600 ml-0.5"
-                                      title="Wheelchair accessible"
-                                    >
-                                      ♿
-                                    </span>
-                                  )}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 font-medium">N/A</span>
+                              )}
+
+                              {time !== null && isWab && (
+                                <span
+                                  className="text-blue-600 leading-none"
+                                  title="Wheelchair accessible"
+                                  aria-label="Wheelchair accessible"
+                                >
+                                  ♿
                                 </span>
                               )}
                             </div>
@@ -943,6 +1011,7 @@ export default function DashboardPage() {
               );
             })}
           </StaggerContainer>
+          </>
         )}
 
         {/* Quiet Footer */}
