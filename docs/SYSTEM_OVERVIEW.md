@@ -1,6 +1,6 @@
 # Hop-On SG — System Overview
 
-A system is characterised by three core aspects: **Purpose**, **Elements**, and **Interactions**. Below is how **Hop-On SG Bus Transit Tracker** ([hop-on-sg.app](https://hop-on-sg.app/)) is structured around them.
+Overview of **Hop-On SG Bus Transit Tracker** ([hop-on-sg.app](https://hop-on-sg.app/)).
 
 ---
 

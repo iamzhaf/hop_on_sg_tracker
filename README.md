@@ -4,8 +4,6 @@ Real-time Singapore bus arrival tracker built for effortless daily commuting —
 
 ## System Overview
 
-A system is characterised by three core aspects: **Purpose**, **Elements**, and **Interactions**.
-
 ### Purpose
 To help Singapore commuters catch their buses effortlessly by turning real-time LTA transit data into instant, glanceable arrival times, crowd and accessibility indicators, route diagrams, and live bus maps — without ads or clutter.
 
