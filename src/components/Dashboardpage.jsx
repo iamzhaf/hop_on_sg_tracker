@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { RefreshCw, ArrowLeft, Bus, AlertCircle, Loader, Map as MapIcon, ChevronRight, Coffee, X, Star, Pin } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { RefreshCw, ArrowLeft, ArrowRight, Bus, AlertCircle, Loader, Map as MapIcon, ChevronRight, Coffee, X, Star, Pin, GripVertical } from 'lucide-react';
+import { motion, Reorder, useDragControls } from 'framer-motion';
 import RouteMap from './RouteMap';
 import BusLocationMap from './BusLocationMap';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -68,6 +68,25 @@ const BendyBus = ({ className = 'w-5 h-4' }) => (
   </svg>
 );
 
+const getBusKey = (bus) => `${bus.number}-${bus.route_direction ?? 1}`;
+
+function DraggableBusCard({ busKey, children }) {
+  const dragControls = useDragControls();
+
+  return (
+    <Reorder.Item
+      value={busKey}
+      dragListener={false}
+      dragControls={dragControls}
+      layout="position"
+      transition={BEUI_SNAPPY}
+      className="list-none"
+    >
+      {children(dragControls)}
+    </Reorder.Item>
+  );
+}
+
 export default function DashboardPage() {
   const { busStopCode, description, lat, long } = useParams();
   const navigate = useNavigate();
@@ -92,18 +111,46 @@ export default function DashboardPage() {
       return null;
     }
   });
+  const [customOrder, setCustomOrder] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('hopon_bus_order') || '{}');
+      return Array.isArray(saved[busStopCode]) ? saved[busStopCode] : [];
+    } catch {
+      return [];
+    }
+  });
   const [showSupportBanner, setShowSupportBanner] = useState(() => {
     return localStorage.getItem('hideSupportBanner') !== 'true';
   });
 
   useEffect(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('hopon_pinned_bus') || '{}');
-      setPinnedServiceNo(saved[busStopCode] || null);
+      const savedPin = JSON.parse(localStorage.getItem('hopon_pinned_bus') || '{}');
+      setPinnedServiceNo(savedPin[busStopCode] || null);
     } catch {
       setPinnedServiceNo(null);
     }
+    try {
+      const savedOrder = JSON.parse(localStorage.getItem('hopon_bus_order') || '{}');
+      setCustomOrder(Array.isArray(savedOrder[busStopCode]) ? savedOrder[busStopCode] : []);
+    } catch {
+      setCustomOrder([]);
+    }
   }, [busStopCode]);
+
+  const saveCustomOrder = useCallback(
+    (nextOrder) => {
+      setCustomOrder(nextOrder);
+      try {
+        const saved = JSON.parse(localStorage.getItem('hopon_bus_order') || '{}');
+        saved[busStopCode] = nextOrder;
+        localStorage.setItem('hopon_bus_order', JSON.stringify(saved));
+      } catch {
+        // Ignore storage write errors
+      }
+    },
+    [busStopCode]
+  );
 
   const handleTogglePinBus = (e, serviceNo) => {
     e.stopPropagation();
@@ -119,6 +166,14 @@ export default function DashboardPage() {
       localStorage.setItem('hopon_pinned_bus', JSON.stringify(saved));
     } catch {
       // Ignore storage write errors
+    }
+    if (nextPinned) {
+      const currentKeys = orderedBuses.map(getBusKey);
+      const targetKey = currentKeys.find((k) => k.startsWith(`${nextPinned}-`));
+      if (targetKey) {
+        const reordered = [targetKey, ...currentKeys.filter((k) => k !== targetKey)];
+        saveCustomOrder(reordered);
+      }
     }
   };
 
@@ -192,7 +247,18 @@ export default function DashboardPage() {
   }, [buses]);
 
   const orderedBuses = useMemo(() => {
+    const orderIndex = new Map(customOrder.map((key, idx) => [key, idx]));
+
     return [...buses].sort((a, b) => {
+      const aKey = getBusKey(a);
+      const bKey = getBusKey(b);
+      const aIdx = orderIndex.has(aKey) ? orderIndex.get(aKey) : null;
+      const bIdx = orderIndex.has(bKey) ? orderIndex.get(bKey) : null;
+
+      if (aIdx !== null && bIdx !== null) return aIdx - bIdx;
+      if (aIdx !== null) return -1;
+      if (bIdx !== null) return 1;
+
       const aPinned = a.number === pinnedServiceNo ? 0 : 1;
       const bPinned = b.number === pinnedServiceNo ? 0 : 1;
       if (aPinned !== bPinned) return aPinned - bPinned;
@@ -201,7 +267,9 @@ export default function DashboardPage() {
       const bFav = isFavService(busStopCode, b.number, favServices) ? 0 : 1;
       return aFav - bFav;
     });
-  }, [buses, busStopCode, favServices, pinnedServiceNo]);
+  }, [buses, busStopCode, favServices, pinnedServiceNo, customOrder]);
+
+  const orderedBusKeys = useMemo(() => orderedBuses.map(getBusKey), [orderedBuses]);
 
   const handleServiceClick = (service) => {
     setSelectedService({
@@ -908,48 +976,62 @@ export default function DashboardPage() {
             </div>
 
             {nextThreeBuses.length > 0 && (
-              <div className="grid grid-cols-3 gap-2 mb-4">
+              <div className="flex items-center gap-1.5 mb-4">
                 {nextThreeBuses.map((item, idx) => {
                   const loadStyle = getLoadStyle(item.load);
                   const rankLabel = idx === 0 ? t('rank1') : idx === 1 ? t('rank2') : t('rank3');
                   const isArriving = item.minutes === 0;
                   return (
-                    <motion.button
-                      key={`next-${item.bus.number}-${idx}`}
-                      type="button"
-                      whileHover={{ y: -1 }}
-                      whileTap={{ scale: 0.97 }}
-                      transition={BEUI_SNAPPY}
-                      onClick={() => setSelectedBus(item.bus)}
-                      className={`text-left rounded-2xl border px-3 py-2.5 transition-colors cursor-pointer ${loadStyle.card}`}
-                    >
-                      <div className="flex items-center justify-between gap-1 mb-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                          {rankLabel}
-                        </span>
-                        <span className={`w-2 h-2 rounded-full ${loadStyle.dot}`} />
-                      </div>
-                      <div className="flex items-baseline justify-between gap-1">
-                        <span className="text-base font-bold text-slate-900 tabular-nums leading-none">
-                          {item.bus.number}
-                        </span>
-                        <span className="text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
-                          {isArriving ? t('arrShort') : `${item.minutes} ${t('minShort')}`}
-                        </span>
-                      </div>
-                    </motion.button>
+                    <React.Fragment key={`next-${item.bus.number}-${idx}`}>
+                      <motion.button
+                        type="button"
+                        whileHover={{ y: -1 }}
+                        whileTap={{ scale: 0.97 }}
+                        transition={BEUI_SNAPPY}
+                        onClick={() => setSelectedBus(item.bus)}
+                        className={`flex-1 min-w-0 text-left rounded-2xl border px-2.5 sm:px-3 py-2.5 transition-colors cursor-pointer ${loadStyle.card}`}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            {rankLabel}
+                          </span>
+                          <span className={`w-2 h-2 rounded-full ${loadStyle.dot}`} />
+                        </div>
+                        <div className="flex items-baseline justify-between gap-1">
+                          <span className="text-base font-bold text-slate-900 tabular-nums leading-none">
+                            {item.bus.number}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                            {isArriving ? t('arrShort') : `${item.minutes} ${t('minShort')}`}
+                          </span>
+                        </div>
+                      </motion.button>
+                      {idx < nextThreeBuses.length - 1 && (
+                        <ArrowRight
+                          className="w-3.5 h-3.5 text-slate-400 flex-shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </React.Fragment>
                   );
                 })}
               </div>
             )}
 
-            <StaggerContainer className="space-y-2.5">
-            {orderedBuses.map((bus, index) => {
+            <Reorder.Group
+              axis="y"
+              values={orderedBusKeys}
+              onReorder={saveCustomOrder}
+              className="space-y-2.5"
+            >
+            {orderedBuses.map((bus) => {
+              const busKey = getBusKey(bus);
               const category = getServiceCategory(bus.number);
               const isStarred = isFavService(busStopCode, bus.number, favServices);
               const isPinned = bus.number === pinnedServiceNo;
               return (
-                <StaggerItem key={`${bus.number}-${bus.route_direction ?? index}`}>
+                <DraggableBusCard key={busKey} busKey={busKey}>
+                  {(dragControls) => (
                   <motion.div
                     role="button"
                     tabIndex={0}
@@ -971,9 +1053,22 @@ export default function DashboardPage() {
                         : 'border-slate-200/90 hover:border-slate-300'
                     }`}
                   >
-                    {/* Top Row: Service Number + Destination + Pin + Star + Chevron */}
-                    <div className="flex items-center justify-between gap-3 mb-3">
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                    {/* Top Row: Drag Handle + Service Number + Destination + Pin + Star + Chevron */}
+                    <div className="flex items-center justify-between gap-2.5 mb-3">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            dragControls.start(e);
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                          className="p-1 -ml-1 text-slate-300 hover:text-slate-500 cursor-grab active:cursor-grabbing touch-none flex-shrink-0"
+                          aria-label={`Drag to reorder bus ${bus.number}`}
+                          title="Drag to reorder"
+                        >
+                          <GripVertical className="w-4 h-4" />
+                        </button>
                         <div className="bg-slate-900 text-white min-w-[3.25rem] h-10 px-2.5 rounded-xl flex items-center justify-center flex-shrink-0">
                           <span className="text-base font-bold tracking-tight tabular-nums">
                             {bus.number}
@@ -1130,10 +1225,11 @@ export default function DashboardPage() {
                       })}
                     </div>
                   </motion.div>
-                </StaggerItem>
+                  )}
+                </DraggableBusCard>
               );
             })}
-          </StaggerContainer>
+          </Reorder.Group>
           </>
         )}
 
