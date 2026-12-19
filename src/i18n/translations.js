@@ -89,6 +89,7 @@ export const TRANSLATIONS = {
     pinnedTop: 'Pinned',
     pinToTop: 'Pin to top',
     unpinBus: 'Unpin',
+    wheelchairAccessible: 'Wheelchair accessible',
   },
   zh: {
     live: '实时',
@@ -173,6 +174,7 @@ export const TRANSLATIONS = {
     pinnedTop: '已置顶',
     pinToTop: '置顶此巴士',
     unpinBus: '取消置顶',
+    wheelchairAccessible: '无障碍轮椅巴士',
   },
   ms: {
     live: 'Langsung',
@@ -257,6 +259,7 @@ export const TRANSLATIONS = {
     pinnedTop: 'Disemat',
     pinToTop: 'Semat ke atas',
     unpinBus: 'Nyahsemat',
+    wheelchairAccessible: 'Mesra kerusi roda',
   },
   ta: {
     live: 'நேரடி',
@@ -341,5 +344,6 @@ export const TRANSLATIONS = {
     pinnedTop: 'மேலே',
     pinToTop: 'மேலே வை',
     unpinBus: 'நீக்கு',
+    wheelchairAccessible: 'சக்கர நாற்காலி வசதி',
   },
 };
