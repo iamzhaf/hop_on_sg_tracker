@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { RefreshCw, ArrowLeft, ArrowRight, Bus, AlertCircle, Loader, Map as MapIcon, ChevronRight, Coffee, X, Star, Pin, GripVertical } from 'lucide-react';
+import { RefreshCw, ArrowLeft, Bus, AlertCircle, Loader, Map as MapIcon, ChevronRight, Coffee, X, Star, Pin, GripVertical } from 'lucide-react';
 import { motion, Reorder, useDragControls } from 'framer-motion';
 import RouteMap from './RouteMap';
 import BusLocationMap from './BusLocationMap';
@@ -22,6 +22,7 @@ import {
   toggleFavService,
 } from '../utils/favorites';
 import { useLanguage } from '../i18n/useLanguage';
+import { getDevMockBuses } from '../utils/devMockBuses';
 
 const API_URL = import.meta.env.VITE_BACKEND_API_URL;
 const AUTO_REFRESH_MS = 15000;
@@ -114,6 +115,7 @@ export default function DashboardPage() {
   const [buses, setBuses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isMockData, setIsMockData] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
   const [selectedDirection, setSelectedDirection] = useState(null);
@@ -329,23 +331,39 @@ export default function DashboardPage() {
         const data = await response.json();
 
         if (!data.buses || data.buses.length === 0) {
-          setBuses([]);
-          setError('No buses currently serving this stop.');
+          if (import.meta.env.DEV) {
+            setBuses(getDevMockBuses(busStopName, lat, long));
+            setIsMockData(true);
+            setLastUpdated(new Date());
+            setError(null);
+          } else {
+            setBuses([]);
+            setIsMockData(false);
+            setError('No buses currently serving this stop.');
+          }
         } else {
           setBuses(data.buses);
+          setIsMockData(false);
           setLastUpdated(new Date());
           setError(null);
         }
       } catch (err) {
         console.error('Error fetching bus arrivals:', err);
-        setError(err.message || 'Failed to load bus arrivals. Please try again.');
+        if (import.meta.env.DEV) {
+          setBuses(getDevMockBuses(busStopName, lat, long));
+          setIsMockData(true);
+          setLastUpdated(new Date());
+          setError(null);
+        } else {
+          setError(err.message || 'Failed to load bus arrivals. Please try again.');
+        }
       } finally {
         if (!background) {
           setLoading(false);
         }
       }
     },
-    [busStopCode]
+    [busStopCode, busStopName, lat, long]
   );
 
   const getLocation = useCallback(() => {
@@ -936,8 +954,13 @@ export default function DashboardPage() {
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
                 {busStopName}
               </h1>
-              <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5 tabular-nums">
+              <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5 tabular-nums flex-wrap">
                 <span className="font-mono font-medium text-slate-600">{busStopCode}</span>
+                {import.meta.env.DEV && isMockData && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-violet-100 text-violet-700 text-[10px] font-bold uppercase tracking-wider">
+                    Dev Mock
+                  </span>
+                )}
                 {lastUpdated && (
                   <>
                     <span className="text-slate-300">·</span>
@@ -974,7 +997,7 @@ export default function DashboardPage() {
           </motion.div>
         ) : (
           <>
-            {/* Coming Next Summary Strip */}
+            {/* Coming Next Interlocking Left-Pointing Chevrons */}
             {nextThreeBuses.length > 0 && (
               <div className="mb-4">
                 <div className="flex items-center justify-between gap-2 px-1 mb-2">
@@ -989,31 +1012,49 @@ export default function DashboardPage() {
                     </span>
                   </div>
                   <span className="text-[11px] font-medium text-slate-400">
-                    {t('rank1')} → {t('rank3')}
+                    {t('rank1')} ← {t('rank3')}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-stretch drop-shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                   {nextThreeBuses.map((item, idx) => {
                     const loadStyle = getLoadStyle(item.load);
                     const rankLabel = idx === 0 ? t('rank1') : idx === 1 ? t('rank2') : t('rank3');
                     const isArriving = item.minutes === 0;
                     const isFirst = idx === 0;
+                    const isLast = idx === nextThreeBuses.length - 1;
+                    const chevronClip = isLast
+                      ? 'polygon(14px 0%, 100% 0%, 100% 100%, 14px 100%, 0% 50%)'
+                      : 'polygon(14px 0%, 100% 0%, calc(100% - 14px) 50%, 100% 100%, 14px 100%, 0% 50%)';
+                    const outerBorderBg = isFirst
+                      ? 'bg-blue-300 hover:bg-blue-400'
+                      : 'bg-slate-200 hover:bg-slate-300';
+                    const innerFillBg = isFirst
+                      ? 'bg-blue-50'
+                      : idx === 1
+                      ? 'bg-white'
+                      : 'bg-slate-50';
+
                     return (
-                      <React.Fragment key={`next-${item.bus.number}-${idx}`}>
-                        <motion.button
-                          type="button"
-                          whileHover={{ y: -1 }}
-                          whileTap={{ scale: 0.97 }}
-                          transition={BEUI_SNAPPY}
-                          onClick={() => setSelectedBus(item.bus)}
-                          title={`${t('busPrefix', { no: item.bus.number })} · ${
-                            isArriving ? t('arriving') : `${item.minutes} ${t('mins')}`
-                          } (${loadStyle.label})`}
-                          className={`flex-1 min-w-0 text-left rounded-xl bg-white border px-2.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors cursor-pointer ${
-                            isFirst
-                              ? 'border-blue-300 ring-1 ring-blue-100'
-                              : 'border-blue-100/90 hover:border-blue-200'
+                      <motion.button
+                        key={`next-${item.bus.number}-${idx}`}
+                        type="button"
+                        whileHover={{ y: -1 }}
+                        whileTap={{ scale: 0.98 }}
+                        transition={BEUI_SNAPPY}
+                        onClick={() => setSelectedBus(item.bus)}
+                        title={`${t('busPrefix', { no: item.bus.number })} · ${
+                          isArriving ? t('arriving') : `${item.minutes} ${t('mins')}`
+                        } (${loadStyle.label})`}
+                        style={{ clipPath: chevronClip }}
+                        className={`flex-1 min-w-0 p-[1.5px] transition-colors cursor-pointer text-left ${outerBorderBg} ${
+                          idx > 0 ? '-ml-[9px]' : ''
+                        } ${isLast ? 'rounded-r-xl' : ''}`}
+                      >
+                        <div
+                          style={{ clipPath: chevronClip }}
+                          className={`h-full w-full py-2.5 ${innerFillBg} ${
+                            isLast ? 'pl-5 sm:pl-6 pr-3 sm:pr-4 rounded-r-[10px]' : 'pl-5 sm:pl-6 pr-4 sm:pr-5'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1 mb-2">
@@ -1047,14 +1088,8 @@ export default function DashboardPage() {
                               )}
                             </div>
                           </div>
-                        </motion.button>
-                        {idx < nextThreeBuses.length - 1 && (
-                          <ArrowRight
-                            className="w-3.5 h-3.5 text-blue-300 flex-shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </React.Fragment>
+                        </div>
+                      </motion.button>
                     );
                   })}
                 </div>
